@@ -85,6 +85,16 @@ CREATE TABLE IF NOT EXISTS write_log (
     used_at TEXT
 );
 
+-- Documents remarkable_send made from an image: the image's pixel size and
+-- name, so remarkable_strokes can map ink back onto the image. `record` is
+-- JSON {width, height, name, pdf_sha256}; it is trusted only while the
+-- document's PDF still has that sha256.
+CREATE TABLE IF NOT EXISTS sent_images (
+    doc_id TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL,
+    record TEXT NOT NULL
+);
+
 CREATE VIRTUAL TABLE IF NOT EXISTS pages_fts USING fts5(
     doc_id,
     content,
@@ -521,6 +531,26 @@ class DocumentIndex:
                 (datetime.now(timezone.utc).isoformat(), token),
             )
         return cur.rowcount == 1
+
+    # -----------------------------------------------------------------
+    # Images sent as documents
+    # -----------------------------------------------------------------
+
+    def save_sent_image(self, doc_id: str, record: Dict[str, Any]) -> None:
+        conn = self._get_connection()
+        with conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO sent_images (doc_id, created_at, record) VALUES (?, ?, ?)",
+                (doc_id, datetime.now(timezone.utc).isoformat(), json.dumps(record)),
+            )
+
+    def get_sent_image(self, doc_id: str) -> Optional[Dict[str, Any]]:
+        row = (
+            self._get_connection()
+            .execute("SELECT record FROM sent_images WHERE doc_id = ?", (doc_id,))
+            .fetchone()
+        )
+        return json.loads(row["record"]) if row else None
 
     # -----------------------------------------------------------------
     # Search

@@ -40,13 +40,16 @@ UNDO_ANNOTATIONS = ToolAnnotations(
 async def remarkable_send(
     source: str, folder: Optional[str] = None, title: Optional[str] = None
 ) -> SendResult:
-    """Put a PDF or EPUB on the reMarkable.
+    """Put a PDF, EPUB or image on the reMarkable.
 
-    source is one of: a local file path (.pdf, .epub, or .md which is typeset),
-    an http(s) URL to a PDF or EPUB (up to 100 MB, public hosts only), or
-    Markdown text, which is typeset into a clean PDF sized for the tablet
-    (headings, lists, code, links). The document is added in one commit; nothing
-    existing is changed. There is no undo for a send.
+    source is one of: a local file path (.pdf, .epub, .png, .jpg, or .md which
+    is typeset), an http(s) URL to a PDF, EPUB, PNG or JPEG (up to 100 MB,
+    public hosts only), or Markdown text, which is typeset into a clean PDF
+    sized for the tablet (headings, lists, code, links). An image becomes a
+    one-page PDF of its shape at full resolution; remarkable_strokes later
+    returns the ink drawn on it in the image's pixels (image_svg). The document
+    is added in one commit; nothing existing is changed. There is no undo for
+    a send.
 
     Args:
         source: File path, URL, or Markdown text.

@@ -130,6 +130,53 @@ class StatusResult(BaseModel):
     hint: str
 
 
+class StrokeGroup(BaseModel):
+    stroke: str = Field(description="Exact ink colour, #rrggbb (set it on the canvas shape).")
+    width: float = Field(description="Stroke width in the svg's units.")
+    opacity: float = Field(description="1 for ink; highlighters 0.35, shaders 0.2.")
+    tool: str = Field(description="Pen kind: fineliner, ballpoint, pencil, highlighter, ...")
+    subpaths: int = Field(description="Strokes in this group (one subpath each).")
+    points: int = Field(description="Points in this group's path after simplification.")
+
+
+class SourceImage(BaseModel):
+    width: int = Field(description="Image width in pixels.")
+    height: int
+    name: str
+
+
+class StrokesResult(Doc):
+    page: int = Field(description="Tablet page number.")
+    source_page: Optional[int] = Field(
+        None, description="1-based PDF/EPUB page under the ink; None for a notebook page."
+    )
+    coordinate_space: Literal["tablet", "pdf_points"] = Field(
+        description="tablet: 226 dpi units, origin top-left of the page; pdf_points: the "
+        "source PDF page's points, origin top-left."
+    )
+    svg: str = Field(description="Complete SVG document: one <path> per group, in group order.")
+    groups: List[StrokeGroup] = Field(description="Under-ink pens (highlighters) first.")
+    viewbox: List[float] = Field(description="[x, y, width, height] of svg.")
+    page_frame: Optional[List[float]] = Field(
+        None, description="Tablet space: the full page box [x, y, width, height]."
+    )
+    page_size: Optional[List[float]] = Field(
+        None, description="PDF space: the source page's [width, height] in points."
+    )
+    strokes: int = Field(description="Strokes drawn (erasers and hidden layers left out).")
+    points_before: int
+    points_after: int
+    tolerance: float = Field(description="Simplification tolerance used, in tablet units.")
+    svg_bytes: int
+    source_image: Optional[SourceImage] = Field(
+        None, description="Set when rm-mcp sent this document from an image."
+    )
+    image_svg: Optional[str] = Field(
+        None, description="The same paths in the source image's pixels (viewBox 0 0 W H)."
+    )
+    hint: str
+
+
 # --- write tools ---
 
 
@@ -178,6 +225,9 @@ class SendResult(BaseModel):
     page_count: int
     size_bytes: int
     source: str = Field(description="file, url or markdown.")
+    image: Optional[SourceImage] = Field(
+        None, description="For an image source: its pixel size and name."
+    )
     created_folders: List[str]
     previous_root: str
     hint: str

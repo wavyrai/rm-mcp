@@ -212,6 +212,7 @@ NEW_TOOLS = {
     "remarkable_list",
     "remarkable_read",
     "remarkable_view",
+    "remarkable_strokes",
     "remarkable_annotations",
     "remarkable_save_transcript",
     "remarkable_status",

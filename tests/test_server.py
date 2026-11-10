@@ -95,6 +95,7 @@ class TestMCPServerInitialization:
             "remarkable_list",
             "remarkable_read",
             "remarkable_view",
+            "remarkable_strokes",
             "remarkable_annotations",
             "remarkable_save_transcript",
             "remarkable_status",
@@ -110,9 +111,9 @@ class TestMCPServerInitialization:
 
     @pytest.mark.asyncio
     async def test_tools_count(self):
-        """7 read tools, 3 write tools, 4 deprecated read and 3 deprecated write aliases."""
+        """8 read tools, 3 write tools, 4 deprecated read and 3 deprecated write aliases."""
         tools = await mcp.list_tools()
-        assert len(tools) == 17, f"Expected 17 tools, got {len(tools)}"
+        assert len(tools) == 18, f"Expected 18 tools, got {len(tools)}"
 
     @pytest.mark.asyncio
     async def test_only_organizing_tools_are_writes(self):

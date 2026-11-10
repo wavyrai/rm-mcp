@@ -183,7 +183,7 @@ async def test_send_url_follows_a_redirect_and_checks_it(cloud, web):
 @pytest.mark.parametrize(
     "body,ctype,why",
     [
-        (b"<html>hi</html>", "text/html", "not a PDF or EPUB"),
+        (b"<html>hi</html>", "text/html", "not a PDF, EPUB"),
         (b"not really a pdf", "application/pdf", "does not contain a valid pdf"),
     ],
 )

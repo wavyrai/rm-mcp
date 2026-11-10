@@ -10,6 +10,7 @@ leaves the library unchanged; a refusal before the writer means zero uploads.
 Synchronous; tools call these through ``run_blocking``.
 """
 
+import hashlib
 import logging
 import uuid
 from typing import Any, Dict, List, Optional
@@ -173,6 +174,9 @@ def send(source: str, folder: Optional[str] = None, title: Optional[str] = None)
             )
         except Exception:
             logger.warning("Could not log the send", exc_info=True)
+    image_note = ""
+    if loaded.image is not None:
+        image_note = _record_sent_image(index, doc.id, loaded)
     root = _get_root_path()
     return SendResult(
         id=doc.id,
@@ -182,12 +186,32 @@ def send(source: str, folder: Optional[str] = None, title: Optional[str] = None)
         page_count=loaded.page_count,
         size_bytes=len(loaded.data),
         source=loaded.origin,
+        image=loaded.image,
         created_folders=[_apply_root_filter(s.after, root) for s in plan.steps[:-1]],
         previous_root=result["previous_root"],
         hint=(
             f"Sent. Read it back with remarkable_read(id='{doc.id}'); it appears on the tablet "
             "after it syncs. A send has no undo: remove it on the tablet if it is unwanted."
+            + image_note
         ),
+    )
+
+
+def _record_sent_image(index, doc_id: str, loaded: sources.Source) -> str:
+    """Remember the image a document was made from, for remarkable_strokes' image_svg."""
+    record = dict(loaded.image, pdf_sha256=hashlib.sha256(loaded.data).hexdigest())
+    if index is not None:
+        try:
+            index.save_sent_image(doc_id, record)
+            return (
+                " Ink drawn on it comes back over the image with "
+                f"remarkable_strokes(id='{doc_id}', page=1) as image_svg."
+            )
+        except Exception:
+            logger.warning("Could not record the sent image of %s", doc_id, exc_info=True)
+    return (
+        " The local index is unavailable, so remarkable_strokes returns its ink in PDF points "
+        "only (no image_svg)."
     )
 
 
