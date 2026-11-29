@@ -133,7 +133,7 @@ When modifying `setup.sh`, commit and push to **both** repos.
 
 - **Token file** (`auth.py`): `token.json` in the platform config dir (`~/.config/rm-mcp`, `~/Library/Application Support/rm-mcp`, `%APPDATA%\rm-mcp`), mode 0600. Read order: our file, `REMARKABLE_TOKEN`, then `~/.rmapi` (rmapi's file: read, never written). `api.get_rmapi()` rebuilds the client when setup replaces the file. A renewed user token is written back to our file only.
 - **`rm-mcp setup`** registers with `deviceDesc` for the real OS, saves the token, then offers Claude Code (`claude mcp add -s user remarkable -- uvx rm-mcp@latest`, run without a shell) and Claude Desktop (`client_config.configure_desktop`: never writes a file it can't parse, atomic write, `.bak` copy, full path to uvx). No token goes into any client config.
-- **`rm-mcp doctor`** checks token, connection (skip with `--offline`), uvx and client configs and prints fixes; **`rm-mcp logout`** removes only our file.
+- **`rm-mcp doctor`** checks token, connection and that the root index downloads and verifies (skip both with `--offline`), uvx and client configs and prints fixes; **`rm-mcp logout`** removes only our file.
 - Tests never see the real home: `tests/conftest.py` points HOME/XDG_CONFIG_HOME/APPDATA at a temp dir and clears `REMARKABLE_TOKEN`.
 
 ## MCP Registry
@@ -177,7 +177,7 @@ These are invariants, not preferences — each one exists because breaking it ca
 - **Never bypass the root filter.** Anything that returns document names, paths, or content must check `_is_within_root` against the live collection. The persistent index outlives config changes and deletions, so index hits are only trusted when the document is still visible in the current library.
 - **Don't swallow cache failures at `debug`.** A cache that fails silently looks identical to a slow one. L2 write failures log at `warning`.
 - **Every derived-content cache key is the content hash of what it was derived from.** Never key by document ID or page number alone; that serves stale text after an edit. The scheme:
-  - Blobs (`blobstore.py`): the blob's sha256, the same hash the cloud addresses it by. Bytes are verified on every read and write, and a blob whose bytes don't match is never served.
+  - Blobs (`blobstore.py`): the blob's sha256, the same hash the cloud addresses it by; for a schema 3 index, the sha256 of its entry hashes ordered by entry id (`schema3_index_hash`, rmapi's `HashEntries`). Bytes are verified on every read and write (`blob_matches`), and a blob whose bytes don't match is never served.
   - Page transcripts (`cache.get_page_transcript`, `index.page_ocr`): `(page_hash, backend)`, backend `transcript` (or legacy `sampling`), where `page_hash` is the sha256 of the page's `.rm` blob (`extract.get_page_hashes`); for a page over a PDF/EPUB it also folds in the source's sha256 and the source page index, since the render shows both. Editing one page drops only that page's transcript. No hash, no transcript. `index.clear()` keeps `page_ocr`: transcripts are agent work that cannot be rebuilt.
   - Per-page content (`reader.document_pages`): the document version hash. Downloads are keyed by document id and version hash.
   - Searchable pages (`pages`/FTS, one row per tablet page: `page` text and `ocr` transcripts) are not a cache. They are tied to `documents.doc_hash`, cleared when sync sees a new version (`mark_document_version`), and `remarkable_find` trusts a row only when the indexed hash equals the document's current hash.
@@ -192,7 +192,7 @@ These are invariants, not preferences — each one exists because breaking it ca
 
 `clients/organize.py` is the only code that mutates anything; `writes.py` is the only caller. The hash, index, upload-header, commit and generation rules were verified against the live API; the sent-document blob set follows rmapi and is not yet confirmed live.
 
-- **Every hash is `sha256` of the blob's exact bytes** — for file blobs, document indexes and the root index alike. `serialize_index` must therefore reproduce the server's formatting byte-for-byte; it is verified against real indexes in the tests.
+- **Every hash we write is `sha256` of the blob's exact bytes** — for file blobs, document indexes and the root index alike. `serialize_index` must therefore reproduce the server's formatting byte-for-byte; it is verified against real indexes in the tests. Reads also accept schema 3 indexes, which accounts that synced before schema 4 still hold and which are addressed by their entry hashes instead; we never write one, so an edited document's index comes out as schema 4.
 - **Index header line**: `0:<owner>:<count>:<total_size>`, where owner is `.` for the root and the document UUID for a document index. Root entries use type `0`, `subfiles` = number of files, `size` = their total. Both kinds of index are sorted by id.
 - **Uploads need both headers**: `rm-filename` (recognised extension) and `x-goog-hash: crc32c=<base64>`. Missing the checksum gives 400.
 - **The root PUT is the only step that changes anything.** Upload everything first; a failure before the commit leaves the library untouched. One batch (send, organize, undo) is exactly one root PUT.

@@ -1,7 +1,8 @@
 """
 Content-addressed on-disk blob store.
 
-The sync API addresses every blob by the SHA-256 of its bytes, so a blob seen
+The sync API addresses every blob by the SHA-256 of its bytes (a schema 3 index
+by the SHA-256 of its entry hashes, see `schema3_index_hash`), so a blob seen
 once never has to be fetched again: the same hash always means the same bytes.
 The store keeps blobs on disk under their hash, bounded by a byte cap with
 least-recently-used eviction, and verifies the hash on every read and write —
@@ -37,6 +38,40 @@ class BlobHashMismatch(ValueError):
 
 def sha256_hex(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+# <hash>:<type>:<id>:<subfiles>:<size>, the entry line of every index schema.
+_ENTRY_LINE = re.compile(rb"^([0-9a-f]{64}):[^:\n]*:([^:\n]*):\d+:\d+$")
+
+
+def schema3_index_hash(data: bytes) -> Optional[str]:
+    """The hash a schema 3 index blob is addressed by, or None if `data` is not one.
+
+    Schema 4 indexes and every file blob are addressed by the SHA-256 of their
+    bytes. A schema 3 index is addressed by the SHA-256 of its entry hashes,
+    hex-decoded, ordered by entry id and concatenated (rmapi's `HashEntries`).
+    Accounts that synced before schema 4 can still hold such indexes, for the
+    root and for any document not edited since.
+    """
+    if not data.startswith(b"3\n"):
+        return None
+    entries = []
+    for line in data.split(b"\n")[1:]:
+        if not line:
+            continue
+        match = _ENTRY_LINE.match(line)
+        if match is None:
+            return None
+        entries.append((match.group(2), bytes.fromhex(match.group(1).decode("ascii"))))
+    digest = hashlib.sha256()
+    for _entry_id, entry_hash in sorted(entries):
+        digest.update(entry_hash)
+    return digest.hexdigest()
+
+
+def blob_matches(data: bytes, digest: str) -> bool:
+    """True if `data` is the blob `digest` names, under either addressing rule."""
+    return sha256_hex(data) == digest or schema3_index_hash(data) == digest
 
 
 class BlobStore:
@@ -85,7 +120,7 @@ class BlobStore:
             except OSError:
                 self._entries.pop(digest, None)
                 return None
-            if sha256_hex(data) != digest:
+            if not blob_matches(data, digest):
                 logger.warning("Blob %s failed its hash check on disk; discarding it", digest)
                 self._entries.pop(digest, None)
                 path.unlink(missing_ok=True)
@@ -99,7 +134,7 @@ class BlobStore:
 
     def put(self, digest: str, data: bytes) -> None:
         """Store a blob. Raises BlobHashMismatch if `data` is not `digest`'s bytes."""
-        if sha256_hex(data) != digest:
+        if not blob_matches(data, digest):
             raise BlobHashMismatch(f"Bytes do not match blob hash {digest}")
         if len(data) > self.max_bytes:
             return
