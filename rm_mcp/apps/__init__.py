@@ -15,23 +15,12 @@ restrictive default CSP is enough. A client without Apps support ignores the
 `_meta.ui` on the tools and gets the same results as before.
 """
 
+import hashlib
 from functools import lru_cache
 from importlib import resources
 from typing import Any, Dict
 
 from mcp.server.apps import Apps
-
-VIEWER = "ui://rm-mcp/viewer.html"
-REVIEW = "ui://rm-mcp/review.html"
-INK = "ui://rm-mcp/ink.html"
-LIBRARY = "ui://rm-mcp/library.html"
-
-PAGES = {
-    VIEWER: ("viewer", "reMarkable page viewer"),
-    REVIEW: ("review", "reMarkable organize review"),
-    INK: ("ink", "reMarkable ink viewer"),
-    LIBRARY: ("library", "reMarkable library browser"),
-}
 
 _BRIDGE_MARK = "/*@rm-bridge*/"
 _STYLE_MARK = "/*@rm-style*/"
@@ -57,6 +46,34 @@ def page_html(stem: str) -> str:
     return html.replace(_STYLE_MARK, _static("base.css")).replace(
         _BRIDGE_MARK, _static("bridge.js")
     )
+
+
+_TITLES = {
+    "viewer": "reMarkable page viewer",
+    "review": "reMarkable organize review",
+    "ink": "reMarkable ink viewer",
+    "library": "reMarkable library browser",
+}
+
+
+def page_uri(stem: str) -> str:
+    """The page's address, versioned by its content: ui://rm-mcp/<stem>.<hash>.html.
+
+    Hosts cache a ui:// page by its address (Claude Desktop reuses a saved copy
+    and never reads the resource again), so an updated page needs a new address.
+    The version is in the path, not a query: normalize_resource_uri strips
+    queries before lookup.
+    """
+    digest = hashlib.sha256(page_html(stem).encode("utf-8")).hexdigest()[:12]
+    return f"ui://rm-mcp/{stem}.{digest}.html"
+
+
+VIEWER = page_uri("viewer")
+REVIEW = page_uri("review")
+INK = page_uri("ink")
+LIBRARY = page_uri("library")
+
+PAGES = {page_uri(stem): (stem, title) for stem, title in _TITLES.items()}
 
 
 def build_apps() -> Apps:

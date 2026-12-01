@@ -8,6 +8,7 @@ import asyncio
 import base64
 import io
 import json
+import re
 import zipfile
 from pathlib import Path
 from typing import Dict
@@ -629,8 +630,8 @@ async def test_resource_templates_resolve_live(cloud):
     templates = {t.uri_template for t in await mcp.list_resource_templates()}
     assert templates == {"remarkable://doc/{id}", "remarkable://doc/{id}/page/{n}.png"}
     # Documents are templates only; the static resources are the four MCP Apps pages.
-    static = await mcp.list_resources()
-    assert sorted(str(r.uri) for r in static) == [
+    static = sorted(str(r.uri) for r in await mcp.list_resources())
+    assert [re.sub(r"\.[0-9a-f]{12}\.html$", ".html", u) for u in static] == [
         "ui://rm-mcp/ink.html",
         "ui://rm-mcp/library.html",
         "ui://rm-mcp/review.html",

@@ -1,5 +1,6 @@
 """MCP Apps: the ui:// pages, the tools bound to them, and what the pages may load."""
 
+import hashlib
 import re
 
 import pytest
@@ -80,3 +81,30 @@ async def test_view_text_for_the_model_is_unchanged(cloud):  # noqa: F811
     result = await call("remarkable_view", id=NOTEBOOK, pages="1")
     text = " ".join(b.text for b in result.content if b.type == "text")
     assert "remarkable_save_transcript" in text and "page(s) 1 of" in text
+
+
+async def test_page_address_is_versioned_by_its_content():
+    # Claude Desktop caches a page by its address and never reads it again, so
+    # the address must change whenever the page does (and only then).
+    for uri, (stem, _title) in apps.PAGES.items():
+        [page] = await mcp.read_resource(uri)
+        digest = hashlib.sha256(page.content.encode("utf-8")).hexdigest()[:12]
+        assert uri == f"ui://rm-mcp/{stem}.{digest}.html"
+        # A client that appends a query (VS Code does) still gets the page.
+        [same] = await mcp.read_resource(uri + "?version=1")
+        assert same.content == page.content
+
+
+def test_a_changed_page_gets_a_new_address(monkeypatch):
+    before = apps.page_uri("viewer")
+    real = apps._static
+    monkeypatch.setattr(
+        apps, "_static", lambda name: real(name) + ("\n/* x */" if name == "base.css" else "")
+    )
+    apps.page_html.cache_clear()
+    try:
+        assert apps.page_uri("viewer") != before
+    finally:
+        monkeypatch.undo()
+        apps.page_html.cache_clear()
+    assert apps.page_uri("viewer") == before

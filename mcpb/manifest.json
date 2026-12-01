@@ -3,7 +3,7 @@
   "manifest_version": "0.4",
   "name": "rm-mcp",
   "display_name": "reMarkable",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Find, read, view and transcribe your reMarkable notes, and send documents to the tablet.",
   "long_description": "Connects Claude to your reMarkable library through the reMarkable Cloud (needs a reMarkable account with cloud sync). Read tools find, list, read and view documents, notebooks, PDFs and EPUBs, including highlights; Claude transcribes handwriting by looking at pages and saves the text so it becomes searchable. Write tools send PDFs, EPUBs, images and Markdown to the tablet and rename, move and create folders in dry-run-first batches with undo. Nothing is ever deleted.",
   "author": {

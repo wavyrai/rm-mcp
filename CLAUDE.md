@@ -192,7 +192,7 @@ These are invariants, not preferences — each one exists because breaking it ca
 - **`index.upsert_page`/`replace_document_pages` must ensure the parent row exists** — `pages` has a foreign key onto `documents`.
 - **Page numbers are tablet pages.** Use `extract/pages.py`'s plan (via `extract/document.py`) for anything per page; an inserted page shifts the PDF pages after it.
 - **Read failures raise `ToolError` with the cause and the next step.** No silent empty results or fallbacks.
-- **Panels call tools, never internals.** A page in `rm_mcp/apps/static/` reaches the library only through `tools/call` on the public tools, so every write rule above applies to a click. Pages load nothing from the network and put tool text in the DOM as text only (`rm.el`); `tests/test_apps.py` enforces both. Hosts sandbox panels without `allow-forms`, so no `<form>`. After changing a page, run `tests/apps/harness.mjs`.
+- **Panels call tools, never internals.** A page in `rm_mcp/apps/static/` reaches the library only through `tools/call` on the public tools, so every write rule above applies to a click. Pages load nothing from the network and put tool text in the DOM as text only (`rm.el`); `tests/test_apps.py` enforces both. Hosts sandbox panels without `allow-forms`, so no `<form>`. Page addresses are `ui://rm-mcp/<stem>.<sha256[:12]>.html` (`apps.page_uri`): Claude Desktop caches a page by its address, so a fixed address keeps showing the old page after an update. Keep the version in the path, since `normalize_resource_uri` strips queries. After changing a page, run `tests/apps/harness.mjs`.
 
 ## Writing to the library
 
