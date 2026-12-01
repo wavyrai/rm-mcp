@@ -21,7 +21,7 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 from rm_mcp import auth
-from rm_mcp.blobstore import get_default_store
+from rm_mcp.blobstore import blob_matches, get_default_store
 from rm_mcp.config import env_int
 from rm_mcp.models import Document, Folder  # noqa: F401
 
@@ -81,7 +81,11 @@ def crc32c_header(data: bytes) -> str:
 
 
 def blob_hash(content: bytes) -> str:
-    """Content address of a blob: every hash in this protocol is this."""
+    """Content address of a blob we upload: file blobs and schema 4 indexes.
+
+    A schema 3 index is addressed differently (`blobstore.schema3_index_hash`); we
+    only read those, since an edited document's index is written as schema 4.
+    """
     return hashlib.sha256(content).hexdigest()
 
 
@@ -439,9 +443,10 @@ class RemarkableClient:
         response = self._request(f"{FILES_URL}/{file_hash}", headers={RM_FILENAME_HEADER: filename})
         response.raise_for_status()
         data = response.content
-        # Blobs are addressed by the SHA-256 of their bytes. Anything else is a
-        # truncated or corrupted transfer and must not be used or cached.
-        if blob_hash(data) != file_hash:
+        # Blobs are addressed by the SHA-256 of their bytes (a schema 3 index by the
+        # SHA-256 of its entry hashes). Anything else is a truncated or corrupted
+        # transfer and must not be used or cached.
+        if not blob_matches(data, file_hash):
             raise RuntimeError(
                 f"Blob {filename} (hash={file_hash}) failed its hash check; not using it."
             )

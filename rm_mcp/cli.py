@@ -184,13 +184,25 @@ def _handle_doctor(online: bool = True) -> int:
     # Connection
     if source is not None and online:
         try:
-            from rm_mcp.clients.cloud import load_client_from_token
+            from rm_mcp.clients.cloud import ROOT_INDEX_OWNER, load_client_from_token
 
             client = load_client_from_token(source.data)
-            client.get_root_hash()
+            root_hash = client.get_root_hash()
             ok("Connected to the reMarkable Cloud.")
         except Exception as e:
             bad(f"Could not reach your library: {e}", "uvx rm-mcp@latest setup")
+        else:
+            # A valid token is not a readable library: the root index has to
+            # download and pass its hash check, or every tool call fails.
+            try:
+                entries = client.get_index(root_hash, ROOT_INDEX_OWNER)
+                ok(f"Library index readable ({len(entries)} entries).")
+            except Exception as e:
+                bad(
+                    f"Connected, but the library index could not be read: {e}",
+                    "uvx rm-mcp@latest (update); if it persists, report this message at "
+                    "https://github.com/wavyrai/rm-mcp/issues",
+                )
 
     # uvx
     uvx = client_config.uvx_path()

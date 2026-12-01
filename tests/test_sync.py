@@ -16,7 +16,7 @@ import pytest
 
 import rm_mcp.cache as cache_mod
 import rm_mcp.index as index_mod
-from rm_mcp.blobstore import BlobHashMismatch, BlobStore
+from rm_mcp.blobstore import BlobHashMismatch, BlobStore, blob_matches, schema3_index_hash
 from rm_mcp.clients.cloud import (
     FILES_URL,
     ROOT_PUT_URL,
@@ -590,6 +590,153 @@ class TestDownload:
 
 
 # =============================================================================
+# Schema 3 indexes
+#
+# Accounts that synced before schema 4 still hold schema 3 indexes, for the root
+# and for documents not edited since. Those are addressed by the SHA-256 of their
+# entry hashes ordered by entry id (rmapi's HashEntries), not of their bytes.
+# =============================================================================
+
+
+def schema3_index(entries) -> bytes:
+    """A schema 3 index: a version line, then entries, no summary line."""
+    lines = ["3"] + [
+        f"{e['hash']}:{e['type']}:{e['id']}:{e['subfiles']}:{e['size']}" for e in entries
+    ]
+    return ("\n".join(lines) + "\n").encode()
+
+
+def schema3_digest(entries) -> str:
+    """HashEntries, written independently of the code under test."""
+    ordered = sorted(entries, key=lambda e: e["id"])
+    return sha(b"".join(bytes.fromhex(e["hash"]) for e in ordered))
+
+
+def to_schema3(cloud: FakeCloud, root: bool = True) -> None:
+    """Rewrite a library's document indexes (and, with root, its root index) as schema 3."""
+    for entry in cloud.entries.values():
+        doc_entries = parse_index(cloud.blobs[entry["hash"]])
+        digest = schema3_digest(doc_entries)
+        cloud.blobs[digest] = schema3_index(doc_entries)
+        entry["hash"] = digest
+    if root:
+        ordered = sorted(cloud.entries.values(), key=lambda e: e["id"])
+        digest = schema3_digest(ordered)
+        cloud.blobs[digest] = schema3_index(ordered)
+        cloud.root_hash = digest
+    else:
+        cloud.commit()
+
+
+def sample_entries():
+    return [
+        {"hash": sha(name.encode()), "type": "0", "id": name, "subfiles": 0, "size": len(name)}
+        for name in ("b.metadata", "a.content", "c/p1.rm")
+    ]
+
+
+class TestSchema3IndexHash:
+    def test_hash_is_taken_over_the_entry_hashes_ordered_by_id(self):
+        entries = sample_entries()
+        shuffled = [entries[2], entries[0], entries[1]]
+
+        assert schema3_index_hash(schema3_index(entries)) == schema3_digest(entries)
+        assert schema3_index_hash(schema3_index(shuffled)) == schema3_digest(entries)
+
+    def test_blob_matches_under_either_rule(self):
+        entries = sample_entries()
+        index = schema3_index(entries)
+
+        assert blob_matches(b"some file", sha(b"some file"))
+        assert blob_matches(index, schema3_digest(entries))
+        assert blob_matches(index, sha(index))
+        assert blob_matches(serialize_index(entries, "."), sha(serialize_index(entries, ".")))
+        assert not blob_matches(b"some file", schema3_digest(entries))
+
+    def test_an_altered_entry_hash_does_not_match(self):
+        entries = sample_entries()
+        digest = schema3_digest(entries)
+        entries[1] = {**entries[1], "hash": sha(b"another file")}
+
+        assert not blob_matches(schema3_index(entries), digest)
+
+    @pytest.mark.parametrize(
+        "data",
+        [
+            b"",
+            b"3\nnot an entry\n",
+            b"3\n" + b"A" * 64 + b":0:id:0:1\n",  # upper case is not a hash
+            b"4\n0:.:1:1\n" + b"a" * 64 + b":0:id:0:1\n",  # schema 4
+            b"3\n" + b"a" * 64 + b":0:id:0:1\ntrailing junk\n",
+        ],
+    )
+    def test_bytes_that_are_not_a_schema3_index_have_no_schema3_hash(self, data):
+        assert schema3_index_hash(data) is None
+
+    def test_an_empty_schema3_index_hashes_no_entries(self):
+        assert schema3_index_hash(b"3\n") == sha(b"")
+
+
+class TestSchema3Library:
+    def test_a_library_with_a_schema3_root_and_documents_loads(self, tmp_path, state):
+        cloud = make_library(3)
+        to_schema3(cloud)
+        client = make_client(cloud, state, tmp_path)
+
+        docs = client.get_meta_items()
+
+        assert sorted(d.id for d in docs) == ["doc-0000", "doc-0001", "doc-0002"]
+        assert client.sync_complete
+
+    def test_a_schema4_root_over_schema3_documents_loads_every_document(self, tmp_path, state):
+        cloud = make_library(3)
+        to_schema3(cloud, root=False)
+        client = make_client(cloud, state, tmp_path)
+
+        docs = client.get_meta_items()
+
+        assert len(docs) == 3
+        assert client.sync_complete
+        assert not any(d.stale for d in docs)
+
+    def test_a_schema3_document_downloads(self, tmp_path, state):
+        cloud = FakeCloud()
+        cloud.set_doc("nb", "Notebook", pages={"p1": b"one"})
+        cloud.commit()
+        to_schema3(cloud)
+        client = make_client(cloud, state, tmp_path)
+        doc = client.get_meta_items()[0]
+
+        with zipfile.ZipFile(io.BytesIO(client.download(doc))) as zf:
+            assert zf.read("nb/p1.rm") == b"one"
+
+    def test_schema3_indexes_are_cached_and_reused(self, tmp_path, state):
+        cloud = make_library(2)
+        to_schema3(cloud)
+        client = make_client(cloud, state, tmp_path)
+        client.get_meta_items()
+        root_url = blob_url(cloud.root_hash)
+        assert cloud.requests[root_url] == 1
+
+        fresh = make_client(cloud, state, tmp_path)  # same blob directory
+        fresh.get_meta_items()
+
+        assert cloud.requests[root_url] == 1
+
+    @pytest.mark.parametrize("blob_dir", ["blobs", None])
+    def test_a_tampered_schema3_root_is_rejected(self, tmp_path, state, blob_dir):
+        cloud = make_library(2)
+        to_schema3(cloud)
+        entries = parse_index(cloud.blobs[cloud.root_hash])
+        entries[0] = {**entries[0], "hash": sha(b"substituted")}
+        cloud.blobs[cloud.root_hash] = schema3_index(entries)
+        client = make_client(cloud, state, tmp_path, blob_dir=blob_dir)
+
+        with pytest.raises(RuntimeError, match="hash check"):
+            client.get_meta_items()
+
+
+# =============================================================================
 # Content-addressed blob store
 # =============================================================================
 
@@ -605,6 +752,33 @@ class TestBlobStore:
         with pytest.raises(BlobHashMismatch):
             store.put(sha(b"hello"), b"goodbye")
         assert store.get(sha(b"hello")) is None
+
+    def test_schema3_index_round_trips_under_its_entry_hash_digest(self, tmp_path):
+        store = BlobStore(tmp_path / "s", max_bytes=1024 * 1024)
+        entries = sample_entries()
+        index, digest = schema3_index(entries), schema3_digest(entries)
+
+        store.put(digest, index)
+
+        assert store.get(digest) == index
+
+    def test_put_rejects_a_schema3_index_under_the_wrong_digest(self, tmp_path):
+        store = BlobStore(tmp_path / "s", max_bytes=1024 * 1024)
+        entries = sample_entries()
+
+        with pytest.raises(BlobHashMismatch):
+            store.put(sha(b"something else"), schema3_index(entries))
+
+    def test_corrupted_schema3_file_on_disk_is_never_served(self, tmp_path):
+        store = BlobStore(tmp_path / "s", max_bytes=1024 * 1024)
+        entries = sample_entries()
+        digest = schema3_digest(entries)
+        store.put(digest, schema3_index(entries))
+        entries[0] = {**entries[0], "hash": sha(b"substituted")}
+        store.path_for(digest).write_bytes(schema3_index(entries))
+
+        assert store.get(digest) is None
+        assert not store.path_for(digest).exists()
 
     def test_corrupted_file_on_disk_is_never_served(self, tmp_path):
         store = BlobStore(tmp_path / "s", max_bytes=1024)

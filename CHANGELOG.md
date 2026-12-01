@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Accounts with schema 3 indexes load again (#21, #23). A schema 3 index is addressed by the SHA-256 of its entry hashes, ordered by entry id, not of its bytes; 2.0.0 rejected every such blob with "failed its hash check", which lost the whole library when the root was schema 3 and dropped each document whose own index was. The blob store caches these indexes too.
+- `rm-mcp doctor` now downloads the root index and reports "Library index readable" or the reason it is not, instead of passing on a valid token alone.
 - Removed the daily canary workflow (`canary.yml`, `scripts/canary.py`).
 
 ## 2.0.0

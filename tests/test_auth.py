@@ -341,6 +341,56 @@ def test_doctor_without_a_token(monkeypatch, tmp_path, capsys):
     assert "No reMarkable token" in out and "rm-mcp@latest setup" in out
 
 
+def _doctor_client(monkeypatch, entries=None, error=None):
+    """A cloud client for doctor: root pointer reachable, root index readable or not."""
+    client = Mock()
+    client.get_root_hash.return_value = "r" * 64
+    if error is not None:
+        client.get_index.side_effect = error
+    else:
+        client.get_index.return_value = entries
+    monkeypatch.setattr("rm_mcp.clients.cloud.load_client_from_token", lambda data: client)
+    return client
+
+
+def test_doctor_reports_a_readable_library_index(monkeypatch, tmp_path, capsys):
+    _no_clients(monkeypatch, tmp_path)
+    auth.save_token({"devicetoken": jwt(2e9), "usertoken": ""})
+    client = _doctor_client(monkeypatch, entries=[{"id": "a"}, {"id": "b"}])
+
+    assert cli._handle_doctor() == 0
+
+    out = capsys.readouterr().out
+    assert "Connected to the reMarkable Cloud" in out
+    assert "Library index readable (2 entries)" in out
+    client.get_index.assert_called_once_with("r" * 64, ".")
+
+
+def test_doctor_fails_when_the_library_index_cannot_be_read(monkeypatch, tmp_path, capsys):
+    _no_clients(monkeypatch, tmp_path)
+    auth.save_token({"devicetoken": jwt(2e9), "usertoken": ""})
+    error = RuntimeError("Blob root.docSchema (hash=abc) failed its hash check; not using it.")
+    _doctor_client(monkeypatch, error=error)
+
+    assert cli._handle_doctor() == 1
+
+    out = capsys.readouterr().out
+    assert "Connected to the reMarkable Cloud" in out
+    assert "the library index could not be read" in out and "failed its hash check" in out
+    assert "github.com/wavyrai/rm-mcp/issues" in out
+    assert "All good" not in out
+
+
+def test_doctor_offline_does_not_read_the_library_index(monkeypatch, tmp_path):
+    _no_clients(monkeypatch, tmp_path)
+    auth.save_token({"devicetoken": jwt(2e9), "usertoken": ""})
+    client = _doctor_client(monkeypatch, entries=[])
+
+    assert cli._handle_doctor(online=False) == 0
+
+    client.get_index.assert_not_called()
+
+
 def test_doctor_with_a_token_offline(monkeypatch, tmp_path, capsys):
     _no_clients(monkeypatch, tmp_path)
     auth.save_token({"devicetoken": jwt(2e9), "usertoken": ""})
