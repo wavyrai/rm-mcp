@@ -7,12 +7,21 @@
 <style>
 /*@rm-style*/
 .chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 999px; margin-right: 6px; vertical-align: -1px; border: 1px solid rgb(0 0 0 / 0.15); }
-.sheet { background: #fff; }
-button.colour { padding: 6px 8px; }
-button.colour .swatch { margin-right: 0; width: 12px; height: 12px; }
-button.colour.off { opacity: 0.35; }
-.sheet img { box-shadow: none; }
+/* Pen chips: off is a plain pill with a hollow dot, on is the selected tint
+   with a filled ink dot, the same selected look as a library row. */
+#tools button { color: var(--rm-body); }
+#tools button::before { content: ""; width: 7px; height: 7px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--rm-muted); }
+#tools button.on { color: var(--rm-ink); }
+#tools button.on::before { background: var(--rm-accent); box-shadow: none; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 999px; margin-right: 6px; vertical-align: -1px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rm-ink) 22%, transparent); }
+button.colour { width: 30px; padding: 0; }
+button.colour:not(.off) { background: var(--rm-select); box-shadow: inset 0 0 0 1px var(--rm-select-edge); }
+button.colour .swatch { margin-right: 0; width: 14px; height: 14px; }
+button.colour.off { opacity: 0.4; }
+button.colour:focus-visible { box-shadow: 0 0 0 2px var(--rm-bg), 0 0 0 4px var(--rm-accent); }
+/* The SVG has no ground of its own: the image is the sheet of paper. */
+.sheet > img { width: 100%; }
+#pageinfo { min-width: 64px; text-align: center; }
 </style>
 </head>
 <body>
@@ -20,9 +29,9 @@ button.colour.off { opacity: 0.35; }
   <div class="bar">
     <div class="title" id="title">reMarkable ink</div>
     <div class="grow"></div>
-    <button id="prev" aria-label="Previous page" disabled>‹</button>
+    <button id="prev" class="round" aria-label="Previous page" disabled>‹</button>
     <span class="meta" id="pageinfo">page –</span>
-    <button id="next" aria-label="Next page" disabled>›</button>
+    <button id="next" class="round" aria-label="Next page" disabled>›</button>
     <button id="full">Expand</button>
   </div>
   <div class="bar">

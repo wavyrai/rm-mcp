@@ -6,26 +6,45 @@
 <title>reMarkable library</title>
 <style>
 /*@rm-style*/
-.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start; }
-@media (max-width: 640px) { .split { grid-template-columns: 1fr; } }
-.crumbs { display: flex; gap: 2px; flex-wrap: wrap; align-items: center; font-size: 12px; }
-.crumbs button { border: 0; background: none; padding: 4px 6px; color: var(--rm-body); font-weight: 500; }
-.crumbs button:last-child { color: var(--rm-ink); font-weight: 650; }
-.list { max-height: 70vh; overflow: auto; }
-.row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; text-align: left;
-  border: 0; border-bottom: 1px solid var(--rm-rule); border-radius: 0; background: none; padding: 9px 12px; font-weight: 500; }
-.row:last-child { border-bottom: 0; }
-.row:hover:not(:disabled) { background: var(--rm-sunken); }
-.row.sel { background: var(--rm-sunken); }
-.row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rm-ink); }
-.row .sub { display: block; color: var(--rm-muted); font-size: 11.5px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.icon { color: var(--rm-muted); font-size: 13px; text-align: center; }
-.preview { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
-.preview .sheet { min-height: 120px; }
-.hit { font-size: 12px; color: var(--rm-body); }
-.hit b { font-weight: 600; color: var(--rm-muted); margin-right: 4px; }
 .search { display: flex; gap: 6px; flex: 1; min-width: 180px; }
 .search input { flex: 1; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--rm-gutter); align-items: start; }
+@media (max-width: 640px) { .split { grid-template-columns: 1fr; } }
+.crumbs { display: flex; gap: 0; flex-wrap: wrap; align-items: center; margin-left: -8px; }
+.crumbs button { height: 26px; box-shadow: none; background: none; padding: 0 8px; color: var(--rm-body); font-weight: 500; font-size: 12.5px; }
+.crumbs button:last-child { color: var(--rm-ink); font-weight: 600; }
+.crumbs button:focus-visible { box-shadow: 0 0 0 2px var(--rm-accent); }
+.list { max-height: 70vh; overflow: auto; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.list > .loading { padding: 24px; }
+/* Rows: no dividers; hover is a quiet tint, the chosen row the selected tint
+   (the same look as an "on" pen chip in the ink viewer). */
+.row {
+  display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; height: auto;
+  text-align: left; box-shadow: none; border-radius: var(--rm-radius-sm); background: none; padding: 6px 10px 6px 6px; font-weight: 500;
+}
+.row.sel { background: var(--rm-select); box-shadow: inset 0 0 0 1px var(--rm-select-edge); }
+.row:focus-visible { box-shadow: inset 0 0 0 2px var(--rm-accent); }
+.row .name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rm-ink); line-height: 1.35; }
+.row .sub { display: block; color: var(--rm-muted); font-size: 11.5px; font-weight: 400; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row > .meta { font-size: 15px; padding-right: 2px; }
+/* Icon tile: folders show the folder glyph, documents a tiny sheet of paper. */
+.icon { position: relative; width: 28px; height: 28px; border-radius: 6px; background: var(--rm-sunken); font-size: 0; color: transparent; }
+.icon::before, .icon::after { content: ""; position: absolute; }
+/* Folder (the row's text glyph is kept for assistive tech, drawn as a folder). */
+.icon:not(:empty)::before { left: 7px; top: 9px; width: 14px; height: 11px; border-radius: 1px 3px 3px 3px; background: var(--rm-muted); opacity: 0.75; }
+.icon:not(:empty)::after { left: 7px; top: 7px; width: 6px; height: 3px; border-radius: 2px 2px 0 0; background: var(--rm-muted); opacity: 0.75; }
+/* Document: a small sheet of paper with two ruled lines. */
+.icon:empty::before {
+  left: 8px; top: 6px; width: 12px; height: 16px; border-radius: 2px; background: var(--rm-paper);
+  box-shadow: 0 0 0 1px var(--rm-edge), 0 1px 2px rgb(0 0 0 / 0.14);
+}
+.icon:empty::after { left: 10.5px; top: 10px; width: 7px; height: 5px; border-top: 1px solid var(--rm-muted); border-bottom: 1px solid var(--rm-muted); opacity: 0.6; }
+.preview { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.preview > .title { font-size: 15px; }
+.preview > .meta { margin-top: -6px; }
+.preview .sheet { min-height: 120px; padding-bottom: 12px; }
+.hit { font-size: 12px; color: var(--rm-body); }
+.hit b { font-weight: 600; color: var(--rm-muted); margin-right: 6px; font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
@@ -150,7 +169,7 @@
       const result = await rm.callTool("remarkable_view", { id: item.id, pages: "1" });
       if (state.selected !== item) return;
       const [src] = rm.imagesOf(result);
-      rm.show(box, head, rm.el("div", { class: "sheet" }, src ? rm.el("img", { src, alt: `First page of ${item.name}` }) : rm.el("div", { class: "note" }, "No image.")), actions);
+      rm.show(box, head, rm.el("div", { class: "sheet" }, src ? rm.el("div", { class: "page" }, rm.el("img", { src, alt: `First page of ${item.name}` })) : rm.el("div", { class: "note" }, "No image.")), actions);
     } catch (err) {
       if (state.selected !== item) return;
       rm.show(box, head, rm.errorBox(err), actions);

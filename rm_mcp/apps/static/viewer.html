@@ -7,6 +7,8 @@
 <style>
 /*@rm-style*/
 .pager { display: flex; align-items: center; gap: 6px; }
+.pager .meta { min-width: 30px; }
+#path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 50%; }
 </style>
 </head>
 <body>
@@ -14,16 +16,18 @@
   <div class="bar">
     <div class="title" id="title">reMarkable</div>
     <div class="grow"></div>
-    <button id="mode-page" class="on" aria-pressed="true">Page</button>
-    <button id="mode-text" aria-pressed="false">Text</button>
+    <div class="seg" role="group" aria-label="Show">
+      <button id="mode-page" class="on" aria-pressed="true">Page</button>
+      <button id="mode-text" aria-pressed="false">Text</button>
+    </div>
     <button id="full" title="Full screen">Expand</button>
   </div>
   <div class="bar">
     <div class="pager">
-      <button id="prev" aria-label="Previous page" disabled>‹</button>
+      <button id="prev" class="round" aria-label="Previous page" disabled>‹</button>
       <input id="page" type="number" min="1" value="1" aria-label="Page number">
       <span class="meta" id="count">of –</span>
-      <button id="next" aria-label="Next page" disabled>›</button>
+      <button id="next" class="round" aria-label="Next page" disabled>›</button>
     </div>
     <div class="grow"></div>
     <span class="meta" id="path"></span>
@@ -50,7 +54,7 @@
     body.className = state.mode === "page" ? "sheet" : "panel";
     if (state.mode === "page") {
       const src = state.images.get(state.page);
-      if (src) rm.show(body, rm.el("img", { src, alt: `Page ${state.page}` }));
+      if (src) rm.show(body, rm.el("div", { class: "page" }, rm.el("img", { src, alt: `Page ${state.page}` })));
     } else {
       const page = state.texts.get(state.page);
       if (page) rm.show(body, textView(page));

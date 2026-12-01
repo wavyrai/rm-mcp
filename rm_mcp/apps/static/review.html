@@ -6,15 +6,30 @@
 <title>reMarkable organize review</title>
 <style>
 /*@rm-style*/
+#status:empty { display: none; }
+#plan { padding: 4px 16px; }
+#plan .loading { padding: 24px 0; }
 table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-th { text-align: left; font-weight: 600; color: var(--rm-muted); font-size: 11.5px; padding: 8px 12px; border-bottom: 1px solid var(--rm-rule); }
-td { padding: 8px 12px; border-bottom: 1px solid var(--rm-rule); vertical-align: top; color: var(--rm-body); overflow-wrap: anywhere; }
-tr:last-child td { border-bottom: 0; }
-td.path { font-family: var(--rm-mono); font-size: 11.5px; }
+th { text-align: left; font-weight: 600; color: var(--rm-muted); font-size: 11.5px; padding: 10px 8px 8px; }
+td { padding: 10px 8px; border-top: 1px solid var(--rm-rule); vertical-align: top; color: var(--rm-body); overflow-wrap: anywhere; }
+th:first-child, td:first-child { padding-left: 0; width: 26%; }
+th:last-child, td:last-child { padding-right: 0; }
+td:first-child { color: var(--rm-ink); font-weight: 600; }
+td:first-child .meta { font-weight: 400; }
+td.path { font-family: var(--rm-mono); font-size: 12px; line-height: 1.45; }
+td.path:not(.after) { color: var(--rm-muted); }
 td.after { color: var(--rm-ink); }
-.op-rename { color: var(--rm-accent); }
-.op-move { color: var(--rm-accent); }
-.op-create_folder { color: var(--rm-add); }
+td.after::before { content: "\2192\00a0"; content: "\2192\00a0" / ""; color: var(--rm-muted); font-family: var(--rm-font); }
+/* Narrow panels: one change per block, before over after. */
+@media (max-width: 520px) {
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  table, tbody, tr, td { display: block; width: auto; }
+  tr { padding: 10px 0; }
+  tr + tr { border-top: 1px solid var(--rm-rule); }
+  td, td:first-child, td:last-child { padding: 0; border: 0; width: auto; }
+  td:first-child { margin-bottom: 4px; }
+  td.after { margin-top: 2px; }
+}
 </style>
 </head>
 <body>
