@@ -45,6 +45,10 @@ def test_pages_are_self_contained(stem):
     assert not re.search(r"""(src|href)\s*=\s*["']?(https?:)?//""", html)
     for banned in ("fetch(", "XMLHttpRequest", "WebSocket", "EventSource", "import(", "<link"):
         assert banned not in html, f"{stem}: {banned}"
+    # The theme keeps its own look: a host palette (Claude Desktop always sends
+    # one) would otherwise replace every colour. Only light/dark follows the host.
+    assert "var(--color-" not in html and "var(--font-" not in html, stem
+    assert "setProperty" not in html, f"{stem}: host style variables applied"
     # Hosts sandbox the panel without allow-forms: a <form> submit is blocked.
     for banned in ("<form", "<a "):
         assert banned not in html, f"{stem}: {banned}"

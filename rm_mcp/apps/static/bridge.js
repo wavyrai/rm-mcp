@@ -43,12 +43,8 @@ const rm = (() => {
     context = { ...context, ...update };
     const root = document.documentElement;
     if (context.theme) root.dataset.theme = context.theme;
-    const vars = context.styles && context.styles.variables;
-    if (vars) {
-      for (const [name, value] of Object.entries(vars)) {
-        if (name.startsWith("--") && typeof value === "string") root.style.setProperty(name, value);
-      }
-    }
+    // hostContext.styles (the host's colours and fonts) is deliberately not
+    // applied: the panels keep their own theme and follow only light/dark.
     emit("context", context);
   }
 
