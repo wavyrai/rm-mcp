@@ -9,6 +9,7 @@ from typing import List, Optional
 from mcp.types import ToolAnnotations
 
 from rm_mcp import writes
+from rm_mcp.apps import REVIEW, ui_meta
 from rm_mcp.server import mcp
 from rm_mcp.tools import _helpers
 from rm_mcp.tools.schemas import Change, OrganizeResult, SendResult, UndoResult
@@ -61,7 +62,7 @@ async def remarkable_send(
     return await _helpers.run_blocking(writes.send, source, folder, title)
 
 
-@mcp.tool(title=ORGANIZE_ANNOTATIONS.title, annotations=ORGANIZE_ANNOTATIONS)
+@mcp.tool(title=ORGANIZE_ANNOTATIONS.title, annotations=ORGANIZE_ANNOTATIONS, meta=ui_meta(REVIEW))
 async def remarkable_organize(changes: List[Change], dry_run: bool = True) -> OrganizeResult:
     """Rename, move and create folders as one batch. Dry run by default.
 

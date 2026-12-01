@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>reMarkable ink viewer</title>
+<style>
+/*@rm-style*/
+.chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 999px; margin-right: 6px; vertical-align: -1px; border: 1px solid rgb(0 0 0 / 0.15); }
+.sheet { background: #fff; }
+button.colour { padding: 6px 8px; }
+button.colour .swatch { margin-right: 0; width: 12px; height: 12px; }
+button.colour.off { opacity: 0.35; }
+.sheet img { box-shadow: none; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="bar">
+    <div class="title" id="title">reMarkable ink</div>
+    <div class="grow"></div>
+    <button id="prev" aria-label="Previous page" disabled>‹</button>
+    <span class="meta" id="pageinfo">page –</span>
+    <button id="next" aria-label="Next page" disabled>›</button>
+    <button id="full">Expand</button>
+  </div>
+  <div class="bar">
+    <span class="meta">Pens</span>
+    <div class="chips" id="tools"></div>
+    <div class="grow"></div>
+    <div class="chips" id="colours"></div>
+  </div>
+  <div id="body" class="sheet"><div class="loading">Waiting for the ink…</div></div>
+  <div class="bar">
+    <span class="note" id="stats"></span>
+    <div class="grow"></div>
+    <button id="canvas" disabled>Ask Claude to put it on a canvas</button>
+  </div>
+</div>
+<script>
+/*@rm-bridge*/
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const state = { data: null, hiddenTools: new Set(), hiddenColours: new Set(), busy: false };
+
+  function visibleSvg() {
+    const doc = new DOMParser().parseFromString(state.data.svg, "image/svg+xml");
+    const svg = doc.documentElement;
+    if (!svg || svg.nodeName !== "svg") throw new Error("The ink did not parse as SVG.");
+    // Our own SVG holds only <path> elements; drop anything else to be safe.
+    for (const node of [...svg.children]) if (node.nodeName !== "path") node.remove();
+    const paths = [...svg.querySelectorAll("path")];
+    paths.forEach((path, i) => {
+      const group = state.data.groups[i];
+      if (!group) return;
+      if (state.hiddenTools.has(group.tool) || state.hiddenColours.has(group.stroke)) path.remove();
+    });
+    return new XMLSerializer().serializeToString(svg);
+  }
+
+  function chip(label, hidden, toggle, colour) {
+    // Colour chips stay light so a black swatch is visible; off = faded.
+    const cls = colour ? (hidden ? "colour off" : "colour") : hidden ? "" : "on";
+    return rm.el("button", { class: cls, "aria-pressed": String(!hidden), "aria-label": colour ? `Ink ${colour}` : null, onclick: toggle },
+      colour ? rm.el("span", { class: "swatch", style: `background:${colour}` }) : null, label);
+  }
+
+  function render() {
+    const d = state.data;
+    if (!d) return;
+    $("title").textContent = d.name;
+    $("pageinfo").textContent = d.page_count ? `page ${d.page} of ${d.page_count}` : `page ${d.page}`;
+    $("prev").disabled = state.busy || d.page <= 1;
+    $("next").disabled = state.busy || (d.page_count ? d.page >= d.page_count : false);
+    $("canvas").disabled = state.busy;
+    const tools = [...new Set(d.groups.map((g) => g.tool))];
+    const colours = [...new Set(d.groups.map((g) => g.stroke))];
+    rm.show($("tools"), tools.map((t) => chip(t, state.hiddenTools.has(t), () => {
+      state.hiddenTools.has(t) ? state.hiddenTools.delete(t) : state.hiddenTools.add(t);
+      render();
+    })));
+    rm.show($("colours"), colours.length > 1 ? colours.map((c) => chip("", state.hiddenColours.has(c), () => {
+      state.hiddenColours.has(c) ? state.hiddenColours.delete(c) : state.hiddenColours.add(c);
+      render();
+    }, /^#[0-9a-fA-F]{6}$/.test(c) ? c : "#000")) : []);
+    $("stats").textContent = `${d.strokes} strokes in ${d.groups.length} groups · ${d.svg_bytes < 1024 ? `${d.svg_bytes} bytes` : `${(d.svg_bytes / 1024).toFixed(1)} KB`}`;
+    if (!d.groups.length) return rm.show($("body"), rm.el("div", { class: "loading" }, "No ink on this page."));
+    try {
+      const svg = visibleSvg();
+      const src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svg)));
+      rm.show($("body"), rm.el("img", { src, alt: `Ink of page ${d.page}` }));
+    } catch (err) {
+      rm.show($("body"), rm.errorBox(err));
+    }
+  }
+
+  function adopt(result) {
+    const data = rm.structured(result);
+    if (!data || typeof data.svg !== "string") return false;
+    state.data = data;
+    return true;
+  }
+
+  async function go(page) {
+    if (!state.data || state.busy) return;
+    state.busy = true;
+    render();
+    rm.show($("body"), rm.el("div", { class: "loading" }, `Loading page ${page}…`));
+    try {
+      adopt(await rm.callTool("remarkable_strokes", { id: state.data.id, page }));
+      state.busy = false;
+      render();
+    } catch (err) {
+      state.busy = false;
+      render();
+      rm.show($("body"), rm.errorBox(err));
+    }
+  }
+
+  $("prev").addEventListener("click", () => go(state.data.page - 1));
+  $("next").addEventListener("click", () => go(state.data.page + 1));
+  $("full").addEventListener("click", async () => {
+    const mode = await rm.fullscreen(rm.context.displayMode !== "fullscreen").catch(() => null);
+    $("full").textContent = mode === "fullscreen" ? "Shrink" : "Expand";
+  });
+  $("canvas").addEventListener("click", () => {
+    const d = state.data;
+    const only = [...state.hiddenTools].length || [...state.hiddenColours].length ? " Leave out the pens I switched off in the ink panel." : "";
+    rm.sendMessage(`Put the ink of page ${d.page} of "${d.name}" (id ${d.id}) on my canvas.${only}`)
+      .catch((err) => rm.show($("stats"), rm.errorBox(err)));
+  });
+
+  rm.on("ui/notifications/tool-result", (result) => {
+    if (result.isError) return rm.show($("body"), rm.errorBox(new Error(rm.textOf(result))));
+    if (!adopt(result)) return rm.show($("body"), rm.errorBox(new Error("No ink came back.")));
+    render();
+  });
+  rm.start("rm-mcp-ink").catch((err) => rm.show($("body"), rm.errorBox(err)));
+})();
+</script>
+</body>
+</html>

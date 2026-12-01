@@ -1,12 +1,17 @@
 """remarkable_strokes — a page's ink as grouped SVG paths, for canvas and whiteboard tools."""
 
 from rm_mcp import reader
+from rm_mcp.apps import INK, ui_meta
 from rm_mcp.server import mcp
 from rm_mcp.tools import _helpers
 from rm_mcp.tools.schemas import StrokesResult
 
 
-@mcp.tool(title="reMarkable Strokes", annotations=_helpers.read_only("reMarkable Strokes"))
+@mcp.tool(
+    title="reMarkable Strokes",
+    annotations=_helpers.read_only("reMarkable Strokes"),
+    meta=ui_meta(INK),
+)
 async def remarkable_strokes(
     id: str, page: int = 1, max_elements: int = 90, max_bytes: int = 450000
 ) -> StrokesResult:

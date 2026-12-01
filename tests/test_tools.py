@@ -628,7 +628,14 @@ async def test_old_read_parameters_still_answer(cloud):
 async def test_resource_templates_resolve_live(cloud):
     templates = {t.uri_template for t in await mcp.list_resource_templates()}
     assert templates == {"remarkable://doc/{id}", "remarkable://doc/{id}/page/{n}.png"}
-    assert await mcp.list_resources() == []
+    # Documents are templates only; the static resources are the four MCP Apps pages.
+    static = await mcp.list_resources()
+    assert sorted(str(r.uri) for r in static) == [
+        "ui://rm-mcp/ink.html",
+        "ui://rm-mcp/library.html",
+        "ui://rm-mcp/review.html",
+        "ui://rm-mcp/viewer.html",
+    ]
 
     [text] = await mcp.read_resource(f"remarkable://doc/{NOTEBOOK}")
     assert "Meeting notes" in text.content and "--- Page 2" in text.content

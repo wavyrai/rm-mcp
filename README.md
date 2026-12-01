@@ -87,7 +87,9 @@ The token lives in `~/.config/rm-mcp/token.json` (Linux), `~/Library/Application
 
 Every result carries a stable document **id**; a path or a name works wherever an id does. Page numbers are tablet pages, so a page you inserted into a PDF counts.
 
-📖 [Tools reference](docs/tools.md) · [Resources](docs/resources.md)
+📖 [Tools reference](docs/tools.md) · [Resources](docs/resources.md) · [Panels](docs/apps.md)
+
+In clients that support MCP Apps, the viewer, the organize review, the ink viewer and the library browser open as panels next to the chat. You can flip pages, apply or undo a reorganisation, and browse folders there. Other clients get the same results as text and images. See [Panels](docs/apps.md).
 
 The server also offers three prompts (`transcribe_notebook`, `weekly_review`, `find_topic`) and two resource templates (`remarkable://doc/{id}` and `remarkable://doc/{id}/page/{n}.png`).
 

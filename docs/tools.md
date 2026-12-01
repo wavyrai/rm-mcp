@@ -17,7 +17,9 @@
 | [`remarkable_undo`](#remarkable_undo) | Revert an organize batch | library structure |
 
 Every tool except `remarkable_view` returns structured content and publishes an
-`outputSchema`. Failures are MCP tool errors whose message names the cause and
+`outputSchema`. `remarkable_view` also returns structured content (page facts
+for the viewer panel, no schema). Five tools open a panel in clients that
+support MCP Apps: see [Panels](apps.md). Failures are MCP tool errors whose message names the cause and
 the next step (for example "No document matches 'Quarterly Repot'. Did you mean
 'Quarterly Report'? Search with remarkable_find(...)").
 
