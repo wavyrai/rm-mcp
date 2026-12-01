@@ -1,7 +1,7 @@
 {
   "name": "remarkable",
   "displayName": "reMarkable",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Find, read, view and transcribe your reMarkable notes, send PDFs and Markdown to the tablet, and organise the library with dry runs and undo.",
   "author": {
     "name": "Thijs Verreck",

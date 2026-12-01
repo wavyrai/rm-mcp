@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.1
+
+- Panel pages now have versioned addresses, `ui://rm-mcp/<page>.<hash>.html`, where the hash comes from the page's content. Claude Desktop caches a panel page by its address and never asked for the new one, so updated panels kept their old look. Each new version of a page now gets a new address.
+
 ## 2.1.0
 
 - MCP Apps panels (`io.modelcontextprotocol/ui`): `remarkable_view` opens a page viewer, `remarkable_organize` a review panel with Apply and Undo, `remarkable_strokes` an ink viewer, and `remarkable_list` and `remarkable_find` a library browser. Each panel is one self-contained `ui://` page that calls the same tools the model does. Apply re-runs the dry run and refuses if the plan changed. Clients without Apps support get the same results as before. See docs/apps.md.
