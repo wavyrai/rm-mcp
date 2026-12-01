@@ -30,7 +30,9 @@ const HOST = `<!doctype html><html><head><meta charset="utf-8">
     const m = e.data; window.log.push(m);
     if (m.method === "ui/initialize") {
       send({ id: m.id, result: { protocolVersion: "2026-01-26", hostInfo: { name: "fake" }, hostCapabilities: {},
-        hostContext: { theme: "light", displayMode: "inline", availableDisplayModes: ["inline", "fullscreen"] } } });
+        hostContext: { theme: "light", displayMode: "inline", availableDisplayModes: ["inline", "fullscreen"],
+          // A host palette like Claude Desktop's: the panels must not take it.
+          styles: { variables: { "--color-background-primary": "rgb(240, 238, 230)", "--color-text-primary": "rgb(61, 57, 41)", "--font-sans": "Georgia, serif" } } } } });
     } else if (m.method === "tools/call") {
       const result = await window.answerTool(m.params.name, m.params.arguments);
       send({ id: m.id, result });
@@ -77,6 +79,13 @@ async function commonChecks(h, stem) {
   check(log.some((m) => m.method === "ui/notifications/size-changed" && m.params.height > 0), `${stem}: reports its size`);
   check(!log.some((m) => m.csp), `${stem}: no CSP violations ${JSON.stringify(log.filter((m) => m.csp))}`);
   check(h.errors.length === 0, `${stem}: no console errors ${JSON.stringify(h.errors)}`);
+  const look = () => h.app.locator("body").evaluate((b) => { const s = getComputedStyle(b); return [s.backgroundColor, s.color, s.fontFamily]; });
+  const [bg, fg, font] = await look();
+  check(bg === "rgb(245, 245, 246)" && fg === "rgb(15, 15, 17)" && !font.includes("Georgia"), `${stem}: keeps its own colours and font under a host palette (${bg}, ${fg})`);
+  await h.send({ method: "ui/notifications/host-context-changed", params: { theme: "dark" } });
+  await sleep(100);
+  const [darkBg] = await look();
+  check(darkBg === "rgb(17, 17, 19)", `${stem}: follows the host into dark mode (${darkBg})`);
 }
 
 async function viewer(browser) {

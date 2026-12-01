@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.2
+
+- The panels keep their own theme in Claude Desktop. Desktop sends its own colours and fonts, and the bridge applied them over the theme, so every panel came out in Desktop's beige. Now only light and dark mode follow the host.
+
 ## 2.1.1
 
 - Panel pages now have versioned addresses, `ui://rm-mcp/<page>.<hash>.html`, where the hash comes from the page's content. Claude Desktop caches a panel page by its address and never asked for the new one, so updated panels kept their old look. Each new version of a page now gets a new address.

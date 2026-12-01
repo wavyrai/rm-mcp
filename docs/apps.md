@@ -25,6 +25,10 @@ There is nothing to switch on.
   `remarkable_strokes`, `remarkable_organize` and `remarkable_undo`. The model
   and the person go through one code path, so read-only mode, the write root,
   the root guard and never-delete apply to the panels unchanged.
+- The panels keep their own theme ("crisp paper"). A host may send its own
+  palette and fonts (Claude Desktop always does), and those would replace the
+  whole look, so the bridge does not apply them. Only light and dark mode
+  follow the host.
 - A panel loads nothing from the network. Page images and ink arrive inside tool
   results, so the spec's restrictive default CSP is enough.
 - `remarkable_view` returns its images for the model as before. It also adds

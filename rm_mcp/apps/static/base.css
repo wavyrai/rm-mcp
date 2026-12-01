@@ -1,13 +1,15 @@
 /* Crisp paper: hairline-edged surfaces on a neutral ground with one 12px gutter.
-   Host tokens win where the host sends them; the fallbacks are the theme. */
+   The theme keeps its own colours and fonts: hosts send their palette (Claude
+   Desktop always does) and it would replace the whole look. Only light/dark
+   follows the host, through data-theme set from hostContext.theme. */
 :root {
-  --rm-bg: var(--color-background-primary, #f5f5f6);
-  --rm-surface: var(--color-background-secondary, #ffffff);
-  --rm-sunken: var(--color-background-tertiary, #ededef);
-  --rm-ink: var(--color-text-primary, #0f0f11);
-  --rm-body: var(--color-text-secondary, #36363b);
-  --rm-muted: var(--color-text-tertiary, #64646b);
-  --rm-rule: var(--color-border-primary, #e4e4e7);
+  --rm-bg: #f5f5f6;
+  --rm-surface: #ffffff;
+  --rm-sunken: #ededef;
+  --rm-ink: #0f0f11;
+  --rm-body: #36363b;
+  --rm-muted: #64646b;
+  --rm-rule: #e4e4e7;
   --rm-accent: #2563eb;
   --rm-primary: #18181b;
   --rm-on-primary: #ffffff;
@@ -24,18 +26,18 @@
   --rm-gutter: 12px;
   --rm-radius: 10px;
   --rm-radius-sm: 8px;
-  --rm-font: var(--font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, Roboto, "Helvetica Neue", Ubuntu, Arial, sans-serif);
-  --rm-mono: var(--font-mono, ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Ubuntu Mono", monospace);
+  --rm-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, Roboto, "Helvetica Neue", Ubuntu, Arial, sans-serif;
+  --rm-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Ubuntu Mono", monospace;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
-  --rm-bg: var(--color-background-primary, #111113);
-  --rm-surface: var(--color-background-secondary, #1b1b1e);
-  --rm-sunken: var(--color-background-tertiary, #26262a);
-  --rm-ink: var(--color-text-primary, #f7f7f8);
-  --rm-body: var(--color-text-secondary, #d4d4d8);
-  --rm-muted: var(--color-text-tertiary, #a1a1aa);
-  --rm-rule: var(--color-border-primary, #2e2e33);
+  --rm-bg: #111113;
+  --rm-surface: #1b1b1e;
+  --rm-sunken: #26262a;
+  --rm-ink: #f7f7f8;
+  --rm-body: #d4d4d8;
+  --rm-muted: #a1a1aa;
+  --rm-rule: #2e2e33;
   --rm-accent: #60a5fa;
   --rm-primary: #f4f4f5;
   --rm-on-primary: #111113;
