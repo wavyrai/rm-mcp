@@ -3,6 +3,7 @@
 from typing import Literal, Optional
 
 from rm_mcp import reader
+from rm_mcp.apps import LIBRARY, ui_meta
 from rm_mcp.server import mcp
 from rm_mcp.tools import _helpers
 from rm_mcp.tools.schemas import FindResult
@@ -30,7 +31,9 @@ def find_result(**kwargs) -> FindResult:
 
 
 @mcp.tool(
-    title="Find reMarkable Documents", annotations=_helpers.read_only("Find reMarkable Documents")
+    title="Find reMarkable Documents",
+    annotations=_helpers.read_only("Find reMarkable Documents"),
+    meta=ui_meta(LIBRARY),
 )
 async def remarkable_find(
     query: Optional[str] = None,

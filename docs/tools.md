@@ -8,15 +8,18 @@
 | [`remarkable_list`](#remarkable_list) | The folder tree with ids, types, page counts and dates | no |
 | [`remarkable_read`](#remarkable_read) | Text per tablet page | no |
 | [`remarkable_view`](#remarkable_view) | Page images with the ink (PNG) | no |
+| [`remarkable_strokes`](#remarkable_strokes) | A page's ink as grouped SVG paths for canvas tools | no |
 | [`remarkable_annotations`](#remarkable_annotations) | Highlights and pages with handwriting | no |
 | [`remarkable_save_transcript`](#remarkable_save_transcript) | Keep a transcript of a handwritten page | local index only |
 | [`remarkable_status`](#remarkable_status) | Connection, index and settings | no |
-| [`remarkable_send`](#remarkable_send) | Put a PDF, EPUB, URL or Markdown on the tablet | adds a document |
+| [`remarkable_send`](#remarkable_send) | Put a PDF, EPUB, PNG/JPEG image, URL or Markdown on the tablet | adds a document |
 | [`remarkable_organize`](#remarkable_organize) | Rename, move, create folders as one batch (dry run first) | library structure |
 | [`remarkable_undo`](#remarkable_undo) | Revert an organize batch | library structure |
 
 Every tool except `remarkable_view` returns structured content and publishes an
-`outputSchema`. Failures are MCP tool errors whose message names the cause and
+`outputSchema`. `remarkable_view` also returns structured content (page facts
+for the viewer panel, no schema). Five tools open a panel in clients that
+support MCP Apps: see [Panels](apps.md). Failures are MCP tool errors whose message names the cause and
 the next step (for example "No document matches 'Quarterly Repot'. Did you mean
 'Quarterly Report'? Search with remarkable_find(...)").
 
@@ -161,6 +164,50 @@ are named in the text block with the call that fetches them. The text block
 also tells the agent it can transcribe the page and save it with
 `remarkable_save_transcript`.
 
+## remarkable_strokes
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `id` | string | required | Document id; a path or name also works. |
+| `page` | int | `1` | Tablet page number. |
+| `max_elements` | int | `90` | Most `<path>` elements in the SVG. |
+| `max_bytes` | int | `450000` | Largest SVG in bytes. |
+
+Returns a page's pen ink as one SVG document, for a canvas or whiteboard tool
+that turns SVG elements into editable shapes (for example Prototyper's
+`scene_draw`, which takes up to 512 KB and 99 elements).
+
+- **Groups.** Strokes are grouped by colour, width and pen kind into one
+  `<path>` each, one `M…L…` subpath per stroke. Highlighter and shader groups
+  come first so they sit under the ink. `groups` lists each path in order:
+  `stroke` (exact `#rrggbb`), `width` (in the SVG's units), `opacity`,
+  `tool`, `subpaths` and `points`. Colours and widths follow the renderer:
+  `color_rgba` from newer firmware wins over the palette, pencils are
+  lightened, highlighters keep their broad width at opacity 0.35 (shaders
+  0.2). Erasers and hidden layers are left out. A text highlight becomes a
+  highlighter stroke as tall as the highlighted line.
+- **Coordinates.** A notebook page (or a page inserted into a PDF) is in
+  tablet units (226 dpi), origin at the page's top-left: `coordinate_space`
+  is `tablet`, the `viewbox` is the drawn area and `page_frame` the whole page.
+  A page over a PDF or EPUB is in the source page's PDF points, origin
+  top-left, mapped exactly as `remarkable_view` draws it: `coordinate_space`
+  is `pdf_points`, the `viewbox` is the page, `page_size` its size in points
+  and `source_page` the 1-based source page.
+- **Size.** Points are simplified in tablet units (a distance pass, then
+  Ramer-Douglas-Peucker) and written as integers. The tolerance starts at 1
+  unit and grows until the SVG fits `max_bytes`; `tolerance`,
+  `points_before`, `points_after` and `svg_bytes` report the result. When
+  there are more groups than `max_elements`, widths are merged into coarser
+  buckets. A page that cannot fit is a tool error.
+- **Images.** For a document `remarkable_send` made from an image,
+  `source_image` gives the image's `width`, `height` and `name`, and
+  `image_svg` holds the same paths in the image's pixels (`viewBox="0 0 W H"`),
+  so the ink overlays the original image. The record lives in the local index
+  and is trusted only while the document's PDF is unchanged.
+
+Canvases usually snap colours to their own palette; the `hint` tells the agent
+to set each shape's exact stroke and opacity from `groups` afterwards.
+
 ## remarkable_annotations
 
 | Parameter | Type | Default | Description |
@@ -226,15 +273,23 @@ change whose document moved on since it was planned is refused.
 
 `remarkable_send(source, folder?, title?)`. `source` is one of:
 
-- a local file path: `.pdf`, `.epub` (checked by content), or `.md`/`.markdown`
-  (typeset like Markdown text);
-- an `http(s)` URL to a PDF or EPUB: at most 100 MB, the content type must be a
-  PDF/EPUB (or generic binary) type and the bytes must be one; hosts that
+- a local file path: `.pdf`, `.epub` (checked by content), `.md`/`.markdown`
+  (typeset like Markdown text), or a PNG or JPEG image;
+- an `http(s)` URL to a PDF, EPUB, PNG or JPEG: at most 100 MB, the content
+  type must be a PDF/EPUB/PNG/JPEG (or generic binary) type and the bytes must
+  be one; hosts that
   resolve to private, loopback or link-local addresses are refused, also after
   a redirect;
 - Markdown text, typeset into a PDF the shape of the tablet's screen
   (157 x 210 mm) with headings, lists, code blocks, tables and live links. Raw
   HTML in the text is shown as text.
+
+An image becomes a one-page PDF with the image's aspect ratio, as large as fits
+the tablet's page (1404 x 1872 units), with the image embedded at its full
+resolution. The result's `image` gives its pixel size and name, and the local
+index keeps them so `remarkable_strokes` can return the ink drawn on it as
+`image_svg`, in the image's pixels. WebP is refused (pymupdf cannot embed it);
+convert it to PNG first.
 
 `folder` is a path (`/A/B` from the top, or `B` under the default write folder);
 missing folders inside the write scope are created in the same commit. `title`

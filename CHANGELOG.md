@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.0
+
+- MCP Apps panels (`io.modelcontextprotocol/ui`): `remarkable_view` opens a page viewer, `remarkable_organize` a review panel with Apply and Undo, `remarkable_strokes` an ink viewer, and `remarkable_list` and `remarkable_find` a library browser. Each panel is one self-contained `ui://` page that calls the same tools the model does. Apply re-runs the dry run and refuses if the plan changed. Clients without Apps support get the same results as before. See docs/apps.md.
+- `remarkable_view` also returns `structuredContent` (`id`, `name`, `path`, `page_count`, `shown`, `left_out`, `size`); the text and images are unchanged.
+- New read tool `remarkable_strokes(id, page, max_elements=90, max_bytes=450000)`: a page's pen ink as one SVG document for canvas and whiteboard tools. Strokes are grouped by colour, width and pen into one `<path>` each, highlighters first with their real width and opacity, and simplified (distance pass, then Ramer-Douglas-Peucker) until the SVG fits `max_bytes`. Notebook pages come back in tablet units, pages over a PDF/EPUB in the source page's PDF points, mapped the way the renderer draws them.
+- `remarkable_send` accepts PNG and JPEG images (file or URL): each becomes a one-page PDF with the image's aspect ratio, fitted to the tablet's page, the image embedded at full resolution. The local index remembers the image's size, so `remarkable_strokes` also returns `image_svg`: the ink drawn on that page in the image's pixels. WebP is refused with a hint to convert it.
+- Plugin skills `sketch-to-canvas` and `board-to-remarkable` for moving drawings between the tablet and a canvas tool that accepts SVG.
+
 ## 2.0.1
 
 - Accounts with schema 3 indexes load again (#21, #23). A schema 3 index is addressed by the SHA-256 of its entry hashes, ordered by entry id, not of its bytes; 2.0.0 rejected every such blob with "failed its hash check", which lost the whole library when the root was schema 3 and dropped each document whose own index was. The blob store caches these indexes too.

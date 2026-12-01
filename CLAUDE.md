@@ -29,6 +29,9 @@ rm_mcp/                   # Main package
   loader.py               # Startup: load the library, index page text in the background
   resources.py            # Resource templates remarkable://doc/{id} and .../page/{n}.png
   prompts.py              # MCP prompt templates (transcribe, weekly review, find topic)
+  apps/                   # MCP Apps panels: ui:// pages bound to tools via _meta.ui
+    __init__.py           # page URIs, ui_meta(), build_apps() for MCPServer(extensions=...)
+    static/               # viewer/review/ink/library.html + bridge.js + base.css (inlined when served)
   tools/                  # Tool registration (one file per tool)
     find.py, listing.py, read.py, view.py, annotations.py, status.py
     transcript.py         # remarkable_save_transcript (writes the local index only)
@@ -59,6 +62,8 @@ tests/test_sync.py        # Incremental sync, blob store, hash-keyed caches (fak
 tests/test_render.py      # Renderer goldens (tests/fixtures/goldens, --update-goldens)
 tests/test_writes.py      # send / organize / undo, scope, root guard on the fake cloud
 tests/test_auth.py        # Token precedence, file permissions, setup/doctor, Desktop config
+tests/test_apps.py        # Panels: tool↔page binding, self-contained pages (no network, no innerHTML, no form)
+tests/apps/harness.mjs    # Panels in headless Chromium against a fake host (manual, see tests/apps/README.md)
 setup.sh                  # One-line installer script
 server.json               # MCP Registry server definition
 server.py                 # Root-level backwards-compatible entry point
@@ -187,6 +192,7 @@ These are invariants, not preferences — each one exists because breaking it ca
 - **`index.upsert_page`/`replace_document_pages` must ensure the parent row exists** — `pages` has a foreign key onto `documents`.
 - **Page numbers are tablet pages.** Use `extract/pages.py`'s plan (via `extract/document.py`) for anything per page; an inserted page shifts the PDF pages after it.
 - **Read failures raise `ToolError` with the cause and the next step.** No silent empty results or fallbacks.
+- **Panels call tools, never internals.** A page in `rm_mcp/apps/static/` reaches the library only through `tools/call` on the public tools, so every write rule above applies to a click. Pages load nothing from the network and put tool text in the DOM as text only (`rm.el`); `tests/test_apps.py` enforces both. Hosts sandbox panels without `allow-forms`, so no `<form>`. After changing a page, run `tests/apps/harness.mjs`.
 
 ## Writing to the library
 

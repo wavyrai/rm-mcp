@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>reMarkable library</title>
+<style>
+/*@rm-style*/
+.search { display: flex; gap: 6px; flex: 1; min-width: 180px; }
+.search input { flex: 1; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--rm-gutter); align-items: start; }
+@media (max-width: 640px) { .split { grid-template-columns: 1fr; } }
+.crumbs { display: flex; gap: 0; flex-wrap: wrap; align-items: center; margin-left: -8px; }
+.crumbs button { height: 26px; box-shadow: none; background: none; padding: 0 8px; color: var(--rm-body); font-weight: 500; font-size: 12.5px; }
+.crumbs button:last-child { color: var(--rm-ink); font-weight: 600; }
+.crumbs button:focus-visible { box-shadow: 0 0 0 2px var(--rm-accent); }
+.list { max-height: 70vh; overflow: auto; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.list > .loading { padding: 24px; }
+/* Rows: no dividers; hover is a quiet tint, the chosen row the selected tint
+   (the same look as an "on" pen chip in the ink viewer). */
+.row {
+  display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; height: auto;
+  text-align: left; box-shadow: none; border-radius: var(--rm-radius-sm); background: none; padding: 6px 10px 6px 6px; font-weight: 500;
+}
+.row.sel { background: var(--rm-select); box-shadow: inset 0 0 0 1px var(--rm-select-edge); }
+.row:focus-visible { box-shadow: inset 0 0 0 2px var(--rm-accent); }
+.row .name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rm-ink); line-height: 1.35; }
+.row .sub { display: block; color: var(--rm-muted); font-size: 11.5px; font-weight: 400; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row > .meta { font-size: 15px; padding-right: 2px; }
+/* Icon tile: folders show the folder glyph, documents a tiny sheet of paper. */
+.icon { position: relative; width: 28px; height: 28px; border-radius: 6px; background: var(--rm-sunken); font-size: 0; color: transparent; }
+.icon::before, .icon::after { content: ""; position: absolute; }
+/* Folder (the row's text glyph is kept for assistive tech, drawn as a folder). */
+.icon:not(:empty)::before { left: 7px; top: 9px; width: 14px; height: 11px; border-radius: 1px 3px 3px 3px; background: var(--rm-muted); opacity: 0.75; }
+.icon:not(:empty)::after { left: 7px; top: 7px; width: 6px; height: 3px; border-radius: 2px 2px 0 0; background: var(--rm-muted); opacity: 0.75; }
+/* Document: a small sheet of paper with two ruled lines. */
+.icon:empty::before {
+  left: 8px; top: 6px; width: 12px; height: 16px; border-radius: 2px; background: var(--rm-paper);
+  box-shadow: 0 0 0 1px var(--rm-edge), 0 1px 2px rgb(0 0 0 / 0.14);
+}
+.icon:empty::after { left: 10.5px; top: 10px; width: 7px; height: 5px; border-top: 1px solid var(--rm-muted); border-bottom: 1px solid var(--rm-muted); opacity: 0.6; }
+.preview { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.preview > .title { font-size: 15px; }
+.preview > .meta { margin-top: -6px; }
+.preview .sheet { min-height: 120px; padding-bottom: 12px; }
+.hit { font-size: 12px; color: var(--rm-body); }
+.hit b { font-weight: 600; color: var(--rm-muted); margin-right: 6px; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="bar">
+    <div class="search" id="search" role="search">
+      <input id="q" type="search" placeholder="Search names, text and transcripts" aria-label="Search the library">
+      <button id="go">Search</button>
+    </div>
+    <button id="full">Expand</button>
+  </div>
+  <div class="bar"><div class="crumbs" id="crumbs"></div><div class="grow"></div><span class="meta" id="total"></span></div>
+  <div class="split">
+    <div class="panel list" id="list"><div class="loading">Waiting for the library…</div></div>
+    <div class="panel preview" id="preview"><div class="note">Pick a document to preview its first page.</div></div>
+  </div>
+</div>
+<script>
+/*@rm-bridge*/
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const ICON = { folder: "▸" };
+  const state = { mode: "list", folder: { id: null, path: "/" }, items: [], query: null, cursor: null, total: 0, selected: null, busy: false };
+
+  function crumbs() {
+    if (state.mode === "find") {
+      return [rm.el("button", { onclick: () => openFolder("/") }, "Library"), rm.el("button", {}, `Search: ${state.query || "recent"}`)];
+    }
+    const parts = state.folder.path.split("/").filter(Boolean);
+    const out = [rm.el("button", { onclick: () => openFolder("/") }, "Library")];
+    parts.forEach((part, i) => {
+      const path = "/" + parts.slice(0, i + 1).join("/");
+      out.push(rm.el("span", { class: "meta" }, "/"), rm.el("button", { onclick: () => openFolder(path) }, part));
+    });
+    return out;
+  }
+
+  function sub(item) {
+    const bits = [];
+    if (state.mode === "find") bits.push(item.path);
+    if (item.type === "folder") bits.push(item.item_count != null ? `${item.item_count} items` : "folder");
+    else {
+      bits.push(item.type);
+      if (item.page_count) bits.push(`${item.page_count} pages`);
+    }
+    if (item.modified) bits.push(new Date(item.modified).toLocaleDateString());
+    return bits.join(" · ");
+  }
+
+  function row(item) {
+    const isFolder = item.type === "folder";
+    return rm.el("button", {
+      class: "row" + (state.selected && state.selected.id === item.id ? " sel" : ""),
+      disabled: state.busy,
+      onclick: () => (isFolder ? openFolder(item.id) : select(item)),
+    },
+      rm.el("span", { class: "icon", "aria-hidden": "true" }, ICON[item.type] || ""),
+      rm.el("span", {}, rm.el("span", { class: "name" }, item.name), rm.el("span", { class: "sub" }, sub(item))),
+      isFolder ? rm.el("span", { class: "meta" }, "›") : null);
+  }
+
+  function render() {
+    rm.show($("crumbs"), crumbs());
+    $("total").textContent = state.total ? `${state.total} ${state.mode === "find" ? "matches" : "items"}` : "";
+    const rows = state.items.filter((item) => state.mode === "find" || item.depth === 1 || item.depth === undefined).map(row);
+    if (state.cursor) rows.push(rm.el("button", { class: "row", disabled: state.busy, onclick: more },
+      rm.el("span", {}), rm.el("span", { class: "name" }, "Show more"), rm.el("span", {})));
+    rm.show($("list"), rows.length ? rows : rm.el("div", { class: "loading" }, state.mode === "find" ? "Nothing found." : "This folder is empty."));
+  }
+
+  function adopt(data) {
+    if (!data) return false;
+    if (Array.isArray(data.results)) {
+      Object.assign(state, { mode: "find", query: data.query, items: data.results, total: data.total, cursor: null });
+      if (data.query) $("q").value = data.query;
+      return true;
+    }
+    if (Array.isArray(data.items)) {
+      Object.assign(state, { mode: "list", folder: data.folder, items: data.items, total: data.total, cursor: data.next_cursor });
+      return true;
+    }
+    return false;
+  }
+
+  async function run(tool, args, append) {
+    if (state.busy) return;
+    state.busy = true;
+    render();
+    try {
+      const data = rm.structured(await rm.callTool(tool, args));
+      if (append && data && Array.isArray(data.items)) {
+        state.items = state.items.concat(data.items);
+        state.cursor = data.next_cursor;
+      } else if (!adopt(data)) throw new Error("The library did not come back.");
+    } catch (err) {
+      rm.show($("list"), rm.errorBox(err));
+      state.busy = false;
+      return;
+    }
+    state.busy = false;
+    render();
+  }
+
+  const openFolder = (folder) => run("remarkable_list", { folder });
+  const more = () => run("remarkable_list", { folder: state.folder.id || state.folder.path, cursor: state.cursor }, true);
+
+  async function select(item) {
+    state.selected = item;
+    render();
+    const box = $("preview");
+    const hits = (item.hits || []).slice(0, 3).map((h) => rm.el("div", { class: "hit" }, rm.el("b", {}, `p.${h.page}`), h.snippet));
+    const head = [
+      rm.el("div", { class: "title" }, item.name),
+      rm.el("div", { class: "meta" }, sub(item)),
+      ...hits,
+    ];
+    rm.show(box, head, rm.el("div", { class: "sheet" }, rm.el("div", { class: "loading" }, "Loading page 1…")));
+    const actions = rm.el("div", { class: "bar" },
+      rm.el("button", { onclick: () => ask(`Read "${item.name}" (id ${item.id}) from my reMarkable and summarise it.`) }, "Ask Claude to read it"),
+      rm.el("button", { onclick: () => ask(`Open "${item.name}" (id ${item.id}) in the reMarkable page viewer.`) }, "Open in viewer"));
+    try {
+      const result = await rm.callTool("remarkable_view", { id: item.id, pages: "1" });
+      if (state.selected !== item) return;
+      const [src] = rm.imagesOf(result);
+      rm.show(box, head, rm.el("div", { class: "sheet" }, src ? rm.el("div", { class: "page" }, rm.el("img", { src, alt: `First page of ${item.name}` })) : rm.el("div", { class: "note" }, "No image.")), actions);
+    } catch (err) {
+      if (state.selected !== item) return;
+      rm.show(box, head, rm.errorBox(err), actions);
+    }
+  }
+
+  function ask(text) {
+    rm.sendMessage(text).catch((err) => rm.show($("preview"), rm.errorBox(err)));
+  }
+
+  // No form element: hosts sandbox the panel without allow-forms, which blocks submit.
+  const search = () => {
+    const query = $("q").value.trim();
+    run("remarkable_find", query ? { query } : {});
+  };
+  $("go").addEventListener("click", search);
+  $("q").addEventListener("keydown", (e) => { if (e.key === "Enter") search(); });
+  $("full").addEventListener("click", async () => {
+    const mode = await rm.fullscreen(rm.context.displayMode !== "fullscreen").catch(() => null);
+    $("full").textContent = mode === "fullscreen" ? "Shrink" : "Expand";
+  });
+
+  rm.on("ui/notifications/tool-result", (result) => {
+    if (result.isError) return rm.show($("list"), rm.errorBox(new Error(rm.textOf(result))));
+    if (!adopt(rm.structured(result))) return rm.show($("list"), rm.errorBox(new Error("The library did not come back.")));
+    render();
+  });
+  rm.start("rm-mcp-library").catch((err) => rm.show($("list"), rm.errorBox(err)));
+})();
+</script>
+</body>
+</html>

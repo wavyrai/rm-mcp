@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>reMarkable organize review</title>
+<style>
+/*@rm-style*/
+#status:empty { display: none; }
+#plan { padding: 4px 16px; }
+#plan .loading { padding: 24px 0; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th { text-align: left; font-weight: 600; color: var(--rm-muted); font-size: 11.5px; padding: 10px 8px 8px; }
+td { padding: 10px 8px; border-top: 1px solid var(--rm-rule); vertical-align: top; color: var(--rm-body); overflow-wrap: anywhere; }
+th:first-child, td:first-child { padding-left: 0; width: 26%; }
+th:last-child, td:last-child { padding-right: 0; }
+td:first-child { color: var(--rm-ink); font-weight: 600; }
+td:first-child .meta { font-weight: 400; }
+td.path { font-family: var(--rm-mono); font-size: 12px; line-height: 1.45; }
+td.path:not(.after) { color: var(--rm-muted); }
+td.after { color: var(--rm-ink); }
+td.after::before { content: "\2192\00a0"; content: "\2192\00a0" / ""; color: var(--rm-muted); font-family: var(--rm-font); }
+/* Narrow panels: one change per block, before over after. */
+@media (max-width: 520px) {
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  table, tbody, tr, td { display: block; width: auto; }
+  tr { padding: 10px 0; }
+  tr + tr { border-top: 1px solid var(--rm-rule); }
+  td, td:first-child, td:last-child { padding: 0; border: 0; width: auto; }
+  td:first-child { margin-bottom: 4px; }
+  td.after { margin-top: 2px; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="bar">
+    <div class="title" id="title">Organize plan</div>
+    <span class="pill" id="badge">waiting</span>
+    <div class="grow"></div>
+    <button id="cancel" hidden>Don't apply</button>
+    <button id="apply" class="primary" hidden>Apply</button>
+    <button id="undo" hidden>Undo</button>
+  </div>
+  <div id="status"></div>
+  <div class="panel" id="plan"><div class="loading">Waiting for the plan…</div></div>
+  <div class="note" id="foot">Nothing is deleted. Applied changes can be undone while nothing they touched has changed.</div>
+</div>
+<script>
+/*@rm-bridge*/
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const OPS = { rename: "Rename", move: "Move", create_folder: "New folder" };
+  const state = { changes: null, plan: null, applied: null, undone: false, busy: false, declined: false };
+
+  const key = (c) => [c.op, c.id, c.before || "", c.after].join("\u0000");
+  const samePlan = (a, b) => a.length === b.length && a.map(key).join("\u0001") === b.map(key).join("\u0001");
+
+  function table(changes) {
+    return rm.el("table", {},
+      rm.el("thead", {}, rm.el("tr", {}, rm.el("th", {}, "Change"), rm.el("th", {}, "Before"), rm.el("th", {}, "After"))),
+      rm.el("tbody", {}, changes.map((c) => rm.el("tr", {},
+        rm.el("td", { class: `op-${c.op}` }, OPS[c.op] || c.op, " ", rm.el("span", { class: "meta" }, c.kind)),
+        rm.el("td", { class: "path" }, c.before || "—"),
+        rm.el("td", { class: "path after" }, c.after)))));
+  }
+
+  function render() {
+    const plan = state.applied ? state.applied.changes : state.plan ? state.plan.changes : null;
+    const n = plan ? plan.length : 0;
+    $("title").textContent = n === 1 ? "Organize: 1 change" : `Organize: ${n} changes`;
+    const badge = state.undone ? "undone" : state.applied ? "applied" : state.declined ? "not applied" : "dry run";
+    $("badge").textContent = badge;
+    const pending = !state.applied && !state.declined && !!state.plan && !!state.changes && n > 0;
+    $("apply").hidden = !pending;
+    $("cancel").hidden = !pending;
+    $("apply").disabled = state.busy;
+    $("cancel").disabled = state.busy;
+    $("apply").textContent = n === 1 ? "Apply 1 change" : `Apply ${n} changes`;
+    $("undo").hidden = !(state.applied && state.applied.undo_token && !state.undone);
+    $("undo").disabled = state.busy;
+    if (plan) rm.show($("plan"), n ? table(plan) : rm.el("div", { class: "loading" }, "The plan is empty."));
+  }
+
+  function status(node) {
+    rm.show($("status"), node);
+  }
+
+  // Lets the model see what the person did in the panel. Hosts may not support it.
+  const tellModel = (text) => rm.updateModelContext(text);
+
+  async function apply() {
+    if (state.busy || !state.changes) return;
+    state.busy = true;
+    render();
+    status(rm.el("div", { class: "note" }, "Checking the plan against the library…"));
+    try {
+      // Plan again right before committing: the library may have changed since this panel opened.
+      const fresh = rm.structured(await rm.callTool("remarkable_organize", { changes: state.changes, dry_run: true }));
+      if (!samePlan(fresh.changes, state.plan.changes)) {
+        state.plan = fresh;
+        state.busy = false;
+        render();
+        status(rm.el("div", { class: "error" }, "The library changed since this plan was made. Here is the new plan; check it and apply again."));
+        return;
+      }
+      status(rm.el("div", { class: "note" }, "Applying…"));
+      const done = rm.structured(await rm.callTool("remarkable_organize", { changes: state.changes, dry_run: false }));
+      state.applied = done;
+      state.busy = false;
+      render();
+      const drift = !samePlan(done.changes, state.plan.changes);
+      status(rm.el("div", { class: drift ? "error" : "ok" }, drift
+        ? "Applied, but the result differs from the plan shown. Check the list below; Undo puts it back."
+        : "Applied in one commit. The tablet shows it after its next sync."));
+      tellModel(`The person applied the organize plan in the review panel (${done.changes.length} changes). undo_token: ${done.undo_token}`).catch(() => {});
+    } catch (err) {
+      state.busy = false;
+      render();
+      status(rm.errorBox(err));
+    }
+  }
+
+  async function undo() {
+    if (state.busy || !state.applied || !state.applied.undo_token) return;
+    state.busy = true;
+    render();
+    status(rm.el("div", { class: "note" }, "Undoing…"));
+    try {
+      await rm.callTool("remarkable_undo", { token: state.applied.undo_token });
+      state.undone = true;
+      state.busy = false;
+      render();
+      status(rm.el("div", { class: "ok" }, "Undone. Folders the batch created stay, since nothing is ever deleted."));
+      tellModel("The person undid the organize batch in the review panel.").catch(() => {});
+    } catch (err) {
+      state.busy = false;
+      render();
+      status(rm.errorBox(err));
+    }
+  }
+
+  $("apply").addEventListener("click", apply);
+  $("undo").addEventListener("click", undo);
+  $("cancel").addEventListener("click", () => {
+    state.declined = true;
+    render();
+    status(rm.el("div", { class: "note" }, "Not applied. Nothing changed."));
+    tellModel("The person chose not to apply the organize plan.").catch(() => {});
+  });
+
+  rm.on("ui/notifications/tool-input", (params) => {
+    const args = params.arguments || {};
+    if (Array.isArray(args.changes)) state.changes = args.changes;
+  });
+  rm.on("ui/notifications/tool-result", (result) => {
+    if (result.isError) return status(rm.errorBox(new Error(rm.textOf(result))));
+    const data = rm.structured(result);
+    if (!data) return status(rm.errorBox(new Error("No plan came back.")));
+    if (data.applied) state.applied = data;
+    else state.plan = data;
+    render();
+    if (data.applied) status(rm.el("div", { class: "ok" }, "Claude applied this batch. Undo puts it back."));
+  });
+  rm.start("rm-mcp-review").catch((err) => status(rm.errorBox(err)));
+})();
+</script>
+</body>
+</html>

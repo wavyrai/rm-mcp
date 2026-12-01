@@ -9,7 +9,7 @@ documents and change the library's structure; no tool deletes anything.
 
 # ruff: noqa: F401, I001
 # Importing a module registers its tools; this order is the order of tools/list.
-from rm_mcp.tools import find, listing, read, view, annotations, transcript, status
+from rm_mcp.tools import find, listing, read, view, strokes, annotations, transcript, status
 from rm_mcp.tools import write
 from rm_mcp.tools import organize
 from rm_mcp.tools import deprecated

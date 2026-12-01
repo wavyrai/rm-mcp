@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>reMarkable page viewer</title>
+<style>
+/*@rm-style*/
+.pager { display: flex; align-items: center; gap: 6px; }
+.pager .meta { min-width: 30px; }
+#path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 50%; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="bar">
+    <div class="title" id="title">reMarkable</div>
+    <div class="grow"></div>
+    <div class="seg" role="group" aria-label="Show">
+      <button id="mode-page" class="on" aria-pressed="true">Page</button>
+      <button id="mode-text" aria-pressed="false">Text</button>
+    </div>
+    <button id="full" title="Full screen">Expand</button>
+  </div>
+  <div class="bar">
+    <div class="pager">
+      <button id="prev" class="round" aria-label="Previous page" disabled>‹</button>
+      <input id="page" type="number" min="1" value="1" aria-label="Page number">
+      <span class="meta" id="count">of –</span>
+      <button id="next" class="round" aria-label="Next page" disabled>›</button>
+    </div>
+    <div class="grow"></div>
+    <span class="meta" id="path"></span>
+  </div>
+  <div id="body" class="sheet"><div class="loading">Waiting for the page…</div></div>
+</div>
+<script>
+/*@rm-bridge*/
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const state = { id: null, page: 1, count: null, size: "normal", mode: "page", images: new Map(), texts: new Map(), busy: false };
+
+  function render() {
+    $("page").value = state.page;
+    $("count").textContent = state.count ? `of ${state.count}` : "of –";
+    $("prev").disabled = state.busy || state.page <= 1;
+    $("next").disabled = state.busy || !state.count || state.page >= state.count;
+    for (const mode of ["page", "text"]) {
+      const button = $(`mode-${mode}`);
+      button.classList.toggle("on", state.mode === mode);
+      button.setAttribute("aria-pressed", String(state.mode === mode));
+    }
+    const body = $("body");
+    body.className = state.mode === "page" ? "sheet" : "panel";
+    if (state.mode === "page") {
+      const src = state.images.get(state.page);
+      if (src) rm.show(body, rm.el("div", { class: "page" }, rm.el("img", { src, alt: `Page ${state.page}` })));
+    } else {
+      const page = state.texts.get(state.page);
+      if (page) rm.show(body, textView(page));
+    }
+  }
+
+  function textView(page) {
+    const parts = [];
+    if (page.text && page.text.trim()) parts.push(rm.el("div", { class: "text" }, page.text));
+    if (page.transcript) {
+      parts.push(rm.el("div", { class: "note", style: "padding: 0 16px" }, "Saved transcript of the handwriting:"));
+      parts.push(rm.el("div", { class: "text" }, page.transcript));
+    } else if (page.handwriting) {
+      parts.push(rm.el("div", { class: "note", style: "padding: 12px 16px" },
+        "This page has handwriting with no saved transcript. Ask Claude to read it from the page image."));
+    }
+    if (!parts.length) parts.push(rm.el("div", { class: "note", style: "padding: 12px 16px" }, "No text on this page."));
+    return parts;
+  }
+
+  function adopt(result) {
+    const info = rm.structured(result);
+    if (!info) return false;
+    state.id = info.id;
+    state.count = info.page_count;
+    state.size = info.size || state.size;
+    $("title").textContent = info.name;
+    $("path").textContent = info.path;
+    const images = rm.imagesOf(result);
+    (info.shown || []).forEach((n, i) => { if (images[i]) state.images.set(n, images[i]); });
+    if (info.shown && info.shown.length && !state.images.has(state.page)) state.page = info.shown[0];
+    return true;
+  }
+
+  async function load(page) {
+    if (!state.id || state.busy) return;
+    state.page = Math.min(Math.max(1, page), state.count || page);
+    const need = state.mode === "page" ? !state.images.has(state.page) : !state.texts.has(state.page);
+    if (!need) return render();
+    state.busy = true;
+    render();
+    rm.show($("body"), rm.el("div", { class: "loading" }, `Loading page ${state.page}…`));
+    try {
+      if (state.mode === "page") {
+        adopt(await rm.callTool("remarkable_view", { id: state.id, pages: String(state.page), size: state.size }));
+      } else {
+        const read = rm.structured(await rm.callTool("remarkable_read", { id: state.id, pages: String(state.page) }));
+        const page = read && (read.pages || []).find((p) => p.page === state.page);
+        state.texts.set(state.page, page || { text: "", handwriting: false, transcript: null });
+      }
+      state.busy = false;
+      render();
+    } catch (err) {
+      state.busy = false;
+      render();
+      rm.show($("body"), rm.errorBox(err));
+    }
+  }
+
+  $("prev").addEventListener("click", () => load(state.page - 1));
+  $("next").addEventListener("click", () => load(state.page + 1));
+  $("page").addEventListener("change", (e) => load(parseInt(e.target.value, 10) || 1));
+  $("mode-page").addEventListener("click", () => { state.mode = "page"; load(state.page); });
+  $("mode-text").addEventListener("click", () => { state.mode = "text"; load(state.page); });
+  $("full").addEventListener("click", async () => {
+    const mode = await rm.fullscreen(rm.context.displayMode !== "fullscreen").catch(() => null);
+    $("full").textContent = mode === "fullscreen" ? "Shrink" : "Expand";
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT") return;
+    if (e.key === "ArrowLeft") load(state.page - 1);
+    if (e.key === "ArrowRight") load(state.page + 1);
+  });
+
+  rm.on("ui/notifications/tool-input", (params) => {
+    const args = params.arguments || {};
+    if (args.size) state.size = args.size;
+    const first = parseInt(String(args.pages || "1"), 10);
+    if (first > 0) state.page = first;
+  });
+  rm.on("ui/notifications/tool-result", (result) => {
+    if (result.isError) return rm.show($("body"), rm.errorBox(new Error(rm.textOf(result))));
+    if (!adopt(result)) return rm.show($("body"), rm.errorBox(new Error("No page came back.")));
+    render();
+  });
+  rm.on("ui/notifications/tool-cancelled", () => rm.show($("body"), rm.el("div", { class: "note" }, "Cancelled.")));
+  rm.start("rm-mcp-viewer").catch((err) => rm.show($("body"), rm.errorBox(err)));
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,132 @@
+/* Crisp paper: hairline-edged surfaces on a neutral ground with one 12px gutter.
+   Host tokens win where the host sends them; the fallbacks are the theme. */
+:root {
+  --rm-bg: var(--color-background-primary, #f5f5f6);
+  --rm-surface: var(--color-background-secondary, #ffffff);
+  --rm-sunken: var(--color-background-tertiary, #ededef);
+  --rm-ink: var(--color-text-primary, #0f0f11);
+  --rm-body: var(--color-text-secondary, #36363b);
+  --rm-muted: var(--color-text-tertiary, #64646b);
+  --rm-rule: var(--color-border-primary, #e4e4e7);
+  --rm-accent: #2563eb;
+  --rm-primary: #18181b;
+  --rm-on-primary: #ffffff;
+  --rm-add: #166c3f;
+  --rm-danger: #b42318;
+  --rm-paper: #ffffff;
+  --rm-hover: color-mix(in srgb, var(--rm-ink) 4%, transparent);
+  --rm-select: color-mix(in srgb, var(--rm-accent) 7%, var(--rm-surface));
+  --rm-select-edge: color-mix(in srgb, var(--rm-accent) 40%, transparent);
+  --rm-edge: rgb(0 0 0 / 0.09);
+  --rm-raise: 0 0 0 1px var(--rm-edge), 0 1px 2px rgb(0 0 0 / 0.04);
+  --rm-lift: 0 0 0 1px var(--rm-edge), 0 1px 1px rgb(0 0 0 / 0.04);
+  --rm-paper-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.05), 0 4px 10px -4px rgb(0 0 0 / 0.08);
+  --rm-gutter: 12px;
+  --rm-radius: 10px;
+  --rm-radius-sm: 8px;
+  --rm-font: var(--font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, Roboto, "Helvetica Neue", Ubuntu, Arial, sans-serif);
+  --rm-mono: var(--font-mono, ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Ubuntu Mono", monospace);
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --rm-bg: var(--color-background-primary, #111113);
+  --rm-surface: var(--color-background-secondary, #1b1b1e);
+  --rm-sunken: var(--color-background-tertiary, #26262a);
+  --rm-ink: var(--color-text-primary, #f7f7f8);
+  --rm-body: var(--color-text-secondary, #d4d4d8);
+  --rm-muted: var(--color-text-tertiary, #a1a1aa);
+  --rm-rule: var(--color-border-primary, #2e2e33);
+  --rm-accent: #60a5fa;
+  --rm-primary: #f4f4f5;
+  --rm-on-primary: #111113;
+  --rm-add: #5fd08f;
+  --rm-danger: #ff8a80;
+  --rm-paper: #fafafa;
+  --rm-hover: color-mix(in srgb, var(--rm-ink) 6%, transparent);
+  --rm-select: color-mix(in srgb, var(--rm-accent) 12%, var(--rm-surface));
+  --rm-select-edge: color-mix(in srgb, var(--rm-accent) 45%, transparent);
+  --rm-edge: rgb(255 255 255 / 0.10);
+  --rm-raise: 0 0 0 1px var(--rm-edge), 0 1px 2px rgb(0 0 0 / 0.4);
+  --rm-lift: 0 0 0 1px var(--rm-edge), 0 1px 1px rgb(0 0 0 / 0.4);
+  --rm-paper-shadow: 0 0 0 1px rgb(255 255 255 / 0.10), 0 2px 8px -2px rgb(0 0 0 / 0.6);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body {
+  margin: 0; background: var(--rm-bg); color: var(--rm-ink);
+  font: 13px/1.5 var(--rm-font); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+}
+.app { padding: var(--rm-gutter); display: flex; flex-direction: column; gap: var(--rm-gutter); }
+.bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-height: 30px; }
+.bar .grow { flex: 1; }
+.title {
+  font-weight: 600; font-size: 15px; line-height: 1.3; letter-spacing: -0.02em; color: var(--rm-ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+}
+.meta { color: var(--rm-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* Controls: pills. Resting edge and focus ring both live in box-shadow, so a
+   focused control shows one ring, never an edge plus an outline. */
+button {
+  font: 500 13px/1 var(--rm-font); letter-spacing: -0.005em; color: var(--rm-ink);
+  background: var(--rm-surface); border: 0; border-radius: 999px; box-shadow: var(--rm-lift);
+  height: 30px; padding: 0 14px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  transition: background-color 120ms ease, box-shadow 120ms ease, opacity 120ms ease;
+}
+button:hover:not(:disabled) { background-image: linear-gradient(var(--rm-hover), var(--rm-hover)); }
+button:disabled { opacity: 0.4; cursor: default; }
+button.on { background: var(--rm-select); box-shadow: inset 0 0 0 1px var(--rm-select-edge); color: var(--rm-ink); }
+button.primary { background: var(--rm-primary); color: var(--rm-on-primary); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); font-weight: 600; }
+button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--rm-primary) 86%, var(--rm-bg)); background-image: none; }
+button.round { width: 30px; padding: 0; font-size: 17px; line-height: 1; }
+button:focus-visible, input:focus-visible, button.on:focus-visible, button.primary:focus-visible {
+  outline: 2px solid transparent; box-shadow: 0 0 0 2px var(--rm-bg), 0 0 0 4px var(--rm-accent);
+}
+
+/* Segmented control: one sunken track, the chosen part raised. */
+.seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 999px; background: var(--rm-sunken); }
+.seg button { height: 26px; padding: 0 12px; background: transparent; box-shadow: none; color: var(--rm-body); }
+.seg button:hover:not(:disabled) { background-image: none; color: var(--rm-ink); }
+.seg button.on { background: var(--rm-surface); box-shadow: var(--rm-lift); color: var(--rm-ink); font-weight: 600; }
+.seg button:focus-visible { box-shadow: 0 0 0 2px var(--rm-accent); }
+
+input[type="search"], input[type="number"] {
+  font: 13px var(--rm-font); color: var(--rm-ink); background: var(--rm-surface);
+  border: 0; border-radius: 999px; box-shadow: var(--rm-lift); height: 30px; padding: 0 14px; min-width: 0;
+}
+input::placeholder { color: var(--rm-muted); opacity: 1; }
+input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1); opacity: 0.5; }
+input[type="number"] { width: 48px; padding: 0 6px; text-align: center; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
+input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* Surfaces */
+.panel { background: var(--rm-surface); border-radius: var(--rm-radius); box-shadow: var(--rm-raise); }
+/* A page reads as a sheet of paper on the ground. Raster pages sit in .page and
+   multiply onto the paper tone. The paper stays light in both themes so
+   handwriting reads crisply. */
+.sheet { display: flex; justify-content: center; align-items: flex-start; min-height: 160px; padding: 0 0 16px; }
+.sheet > img, .page {
+  max-width: 100%; display: block; border-radius: 4px; background: var(--rm-paper); box-shadow: var(--rm-paper-shadow);
+}
+.sheet > img { height: auto; }
+.page { overflow: hidden; isolation: isolate; }
+.page img { display: block; max-width: 100%; height: auto; mix-blend-mode: multiply; }
+.sheet > .loading, .sheet > .note { align-self: center; }
+.sheet > .error { align-self: center; }
+.text { white-space: pre-wrap; padding: 16px 18px; color: var(--rm-body); font-size: 13.5px; line-height: 1.65; max-height: 70vh; overflow: auto; }
+
+/* Quiet text and messages */
+.note { color: var(--rm-muted); font-size: 12px; }
+.error, .ok { border-radius: var(--rm-radius-sm); padding: 10px 14px; font-size: 12.5px; line-height: 1.45; }
+.error { color: var(--rm-danger); background: color-mix(in srgb, var(--rm-danger) 9%, var(--rm-surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rm-danger) 18%, transparent); white-space: pre-wrap; }
+.ok { color: var(--rm-add); background: color-mix(in srgb, var(--rm-add) 10%, var(--rm-surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rm-add) 20%, transparent); }
+.loading { color: var(--rm-muted); font-size: 12px; padding: 28px; text-align: center; }
+.mono { font-family: var(--rm-mono); font-size: 12px; }
+.pill {
+  display: inline-flex; align-items: center; height: 20px; border-radius: 999px; padding: 0 8px;
+  font-size: 11px; font-weight: 600; letter-spacing: 0.01em; background: var(--rm-sunken); color: var(--rm-body);
+}
+
+@media (prefers-reduced-motion: reduce) { button { transition: none; } }

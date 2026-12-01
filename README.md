@@ -77,16 +77,19 @@ The token lives in `~/.config/rm-mcp/token.json` (Linux), `~/Library/Application
 | `remarkable_list` | The folder tree with ids, types, page counts and dates |
 | `remarkable_read` | Text per tablet page; marks handwritten pages that have no transcript yet |
 | `remarkable_view` | Pages as images, up to 4 per call |
+| `remarkable_strokes` | A page's ink as grouped SVG paths, to redraw on a canvas or whiteboard |
 | `remarkable_annotations` | Highlights, and the pages that carry handwriting |
 | `remarkable_save_transcript` | Keep Claude's transcript of a handwritten page (local index only) |
 | `remarkable_status` | Connection, library size, index and settings |
-| `remarkable_send` | Put a PDF, EPUB, URL or Markdown on the tablet |
+| `remarkable_send` | Put a PDF, EPUB, PNG/JPEG image, URL or Markdown on the tablet |
 | `remarkable_organize` | Rename, move and create folders as one batch; dry run by default |
 | `remarkable_undo` | Revert an organize batch |
 
 Every result carries a stable document **id**; a path or a name works wherever an id does. Page numbers are tablet pages, so a page you inserted into a PDF counts.
 
-📖 [Tools reference](docs/tools.md) · [Resources](docs/resources.md)
+📖 [Tools reference](docs/tools.md) · [Resources](docs/resources.md) · [Panels](docs/apps.md)
+
+In clients that support MCP Apps, the viewer, the organize review, the ink viewer and the library browser open as panels next to the chat. You can flip pages, apply or undo a reorganisation, and browse folders there. Other clients get the same results as text and images. See [Panels](docs/apps.md).
 
 The server also offers three prompts (`transcribe_notebook`, `weekly_review`, `find_topic`) and two resource templates (`remarkable://doc/{id}` and `remarkable://doc/{id}/page/{n}.png`).
 

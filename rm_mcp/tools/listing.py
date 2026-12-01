@@ -3,6 +3,7 @@
 from typing import Literal, Optional
 
 from rm_mcp import reader
+from rm_mcp.apps import LIBRARY, ui_meta
 from rm_mcp.server import mcp
 from rm_mcp.tools import _helpers
 from rm_mcp.tools.schemas import ListResult
@@ -19,7 +20,11 @@ def list_result(**kwargs) -> ListResult:
     return ListResult(**data, hint=hint)
 
 
-@mcp.tool(title="List reMarkable Folder", annotations=_helpers.read_only("List reMarkable Folder"))
+@mcp.tool(
+    title="List reMarkable Folder",
+    annotations=_helpers.read_only("List reMarkable Folder"),
+    meta=ui_meta(LIBRARY),
+)
 async def remarkable_list(
     folder: Optional[str] = "/",
     depth: int = 1,

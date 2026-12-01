@@ -10,6 +10,8 @@ from urllib.parse import unquote
 
 from mcp.server.mcpserver import MCPServer
 
+from rm_mcp.apps import build_apps
+
 logger = logging.getLogger(__name__)
 
 
@@ -137,6 +139,7 @@ def _package_version() -> str:
 # silently become the title.
 mcp = RemarkableMCP(
     name="rm-mcp",
+    extensions=[build_apps()],
     title="reMarkable",
     instructions=_build_instructions(),
     version=_package_version(),

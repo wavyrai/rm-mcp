@@ -760,3 +760,138 @@ def page_png(ref: str, number: int) -> bytes:
     if png is None:
         raise ToolError(f"Page {n} of '{snap.path(entry)}' could not be rendered.")
     return png
+
+
+# =============================================================================
+# Strokes: a page's ink as SVG for canvas tools
+# =============================================================================
+
+
+def _sent_image(entry: LibraryEntry, ink) -> Optional[Dict[str, Any]]:
+    """The image rm-mcp sent this document from, while its PDF is unchanged."""
+    if ink.source_page != 0 or not ink.source_sha256:
+        return None
+    index = _index()
+    if index is None:
+        return None
+    try:
+        record = index.get_sent_image(entry.id)
+    except Exception:
+        logger.warning("Could not read the sent-image record of %s", entry.id, exc_info=True)
+        return None
+    if not record or record.get("pdf_sha256") != ink.source_sha256:
+        return None
+    return record
+
+
+def strokes(
+    ref: str, page: int = 1, max_elements: int = 90, max_bytes: int = 450_000
+) -> Dict[str, Any]:
+    from rm_mcp.extract import strokes as ink_mod
+
+    if max_elements < 1:
+        raise ToolError("max_elements must be at least 1.")
+    if max_bytes < 200:
+        raise ToolError("max_bytes must be at least 200.")
+    snap = snapshot()
+    entry = resolve_document(snap, ref)
+    doc = document_pages(snap, entry)
+    [n] = parse_pages(str(page), len(doc.pages), entry.name)
+    try:
+        ink = ink_mod.page_ink_from_bytes(download(snap, entry), n)
+    except Exception as e:
+        raise ToolError(
+            f"Could not read the ink of page {n} of '{snap.path(entry)}' (id {entry.id}): {e}. "
+            f"remarkable_view(id='{entry.id}', pages='{n}') still shows the page."
+        ) from e
+
+    if ink.source_size is not None:
+        space = "pdf_points"
+        mapping = ink_mod.pdf_mapping(ink)
+        size = [round(v, 2) for v in ink.source_size]
+        viewbox: Optional[List[float]] = [0, 0, *size]
+        frame = None
+    else:
+        space = "tablet"
+        mapping = ink_mod.notebook_mapping(ink)
+        size, viewbox = None, None
+        frame = [0, 0, *(round(v, 2) for v in ink.frame)]
+
+    image = _sent_image(entry, ink)
+    image_mapping = None
+    if image is not None:
+        image_mapping = mapping.then(image["width"] / ink.source_size[0])
+
+    try:
+        groups = ink_mod.group_strokes(ink.strokes, mapping.scale, max_elements)
+    except ValueError as e:
+        raise ToolError(f"{e}. Raise max_elements, or draw the page with remarkable_view.")
+
+    title = f"{entry.name}, page {n}"
+    points_before = sum(len(s.points) for s in ink.strokes)
+    for tolerance in ink_mod.TOLERANCES:
+        simplified = {id(s): ink_mod.simplify(s.points, tolerance) for s in ink.strokes}
+        drawn = ink_mod.draw(groups, simplified, mapping, title, viewbox)
+        image_drawn = None
+        if image_mapping is not None:
+            image_drawn = ink_mod.draw(
+                groups, simplified, image_mapping, title, [0, 0, image["width"], image["height"]]
+            )
+        largest = max(len(d.svg.encode()) for d in (drawn, image_drawn) if d is not None)
+        if largest <= max_bytes:
+            break
+    else:
+        raise ToolError(
+            f"Page {n} of '{snap.path(entry)}' does not fit max_bytes={max_bytes} even at the "
+            f"coarsest simplification ({largest} bytes). Raise max_bytes, or show the page with "
+            f"remarkable_view(id='{entry.id}', pages='{n}')."
+        )
+
+    group_rows = [
+        {
+            "stroke": g.color,
+            "width": round(g.width * mapping.scale, 1),
+            "opacity": g.opacity,
+            "tool": g.kind,
+            "subpaths": len(g.strokes),
+            "points": count,
+        }
+        for g, _d, count in drawn.paths
+    ]
+    if not ink.strokes:
+        hint = f"No ink on page {n}: nothing to draw."
+    else:
+        target = "`svg`"
+        if image_drawn is not None:
+            target = (
+                "`image_svg` (the ink in the original image's pixels, to overlay that image) "
+                "or `svg`"
+            )
+        hint = (
+            f"Pass {target} to a canvas or whiteboard tool that accepts SVG (for example "
+            "Prototyper's scene_draw). Each <path> is one entry of `groups`, in order. "
+            "Canvases snap colours to their palette: afterwards set each shape's stroke to "
+            "the group's exact `stroke` hex and its opacity to `opacity`."
+        )
+    return dict(
+        describe(snap, entry),
+        page_count=len(doc.pages),
+        page=n,
+        source_page=None if ink.source_page is None else ink.source_page + 1,
+        coordinate_space=space,
+        svg=drawn.svg,
+        groups=group_rows,
+        viewbox=drawn.viewbox,
+        page_frame=frame,
+        page_size=size,
+        strokes=len(ink.strokes),
+        points_before=points_before,
+        points_after=sum(r["points"] for r in group_rows),
+        tolerance=tolerance,
+        svg_bytes=len(drawn.svg.encode()),
+        source_image=(
+            {k: image[k] for k in ("width", "height", "name")} if image is not None else None
+        ),
+        image_svg=image_drawn.svg if image_drawn is not None else None,
+        hint=hint,
+    )
