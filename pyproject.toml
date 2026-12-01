@@ -1,6 +1,6 @@
 [project]
 name = "rm-mcp"
-version = "2.0.1"
+version = "2.1.0"
 description = "MCP server for your reMarkable tablet: find, read, view and transcribe notes, send documents"
 readme = "README.md"
 license = { text = "MIT" }
