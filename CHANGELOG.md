@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `REMARKABLE_INCLUDE_TRASH=1` lists trashed items under `/Trash` for reading; writes still never touch them. Trashed items no longer take the path of a library item of the same name.
+
 ## 2.0.1
 
 - Accounts with schema 3 indexes load again (#21, #23). A schema 3 index is addressed by the SHA-256 of its entry hashes, ordered by entry id, not of its bytes; 2.0.0 rejected every such blob with "failed its hash check", which lost the whole library when the root was schema 3 and dropped each document whose own index was. The blob store caches these indexes too.
