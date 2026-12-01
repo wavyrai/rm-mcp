@@ -202,7 +202,7 @@ async function ink(browser) {
   await sleep(200);
   const log = await h.log();
   const msg = log.find((m) => m.method === "ui/message");
-  check(msg && msg.params.role === "user" && msg.params.content.text.includes("doc-1") && msg.params.content.text.includes("switched off"), "ink: canvas button posts a user message naming the doc and the filter");
+  check(msg && msg.params.role === "user" && Array.isArray(msg.params.content) && msg.params.content[0].type === "text" && msg.params.content[0].text.includes("doc-1") && msg.params.content[0].text.includes("switched off"), "ink: canvas button posts a user message naming the doc and the filter");
   await commonChecks(h, "ink");
   if (process.env.SHOTS) await h.page.locator("#app").screenshot({ path: `${process.env.SHOTS}/${String(++shot).padStart(2, "0")}.png` });
   await h.ctx.close();

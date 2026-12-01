@@ -138,7 +138,8 @@ const rm = (() => {
 
   // Post a message into the chat as the person (ui/message). The host may ask first.
   function sendMessage(text) {
-    return request("ui/message", { role: "user", content: { type: "text", text } });
+    // content is an array of blocks; hosts reject a single object.
+    return request("ui/message", { role: "user", content: [{ type: "text", text }] });
   }
 
   async function fullscreen(on) {
