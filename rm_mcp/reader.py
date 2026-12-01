@@ -30,7 +30,7 @@ from rm_mcp.paths import _apply_root_filter, _get_root_path, _is_within_root, _r
 
 logger = logging.getLogger(__name__)
 
-DOCUMENT_KINDS = ("notebook", "pdf", "epub")
+DOCUMENT_KINDS = ("notebook", "pdf", "epub", "template")
 MAX_VIEW_PAGES = 4
 # Images count against the client's result budget (Claude Code: 25k tokens).
 VIEW_BUDGET_BYTES = 1_000_000

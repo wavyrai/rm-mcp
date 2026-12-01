@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Methods templates (`TemplateType`) read as one page of kind `template`: their labels as text, their preview as the page image. They used to fail with "has no pages".
+
 ## 2.0.1
 
 - Accounts with schema 3 indexes load again (#21, #23). A schema 3 index is addressed by the SHA-256 of its entry hashes, ordered by entry id, not of its bytes; 2.0.0 rejected every such blob with "failed its hash check", which lost the whole library when the root was schema 3 and dropped each document whose own index was. The blob store caches these indexes too.
