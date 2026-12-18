@@ -36,6 +36,9 @@ class PagePlan:
     pages: List[PageRef]
     source_member: Optional[str]
     source_kind: Optional[str]  # "pdf" or "epub"
+    # A notebook's ``.content`` orientation: "portrait" or "landscape" (None when
+    # not stated, and for a document with a source file).
+    orientation: Optional[str] = None
 
 
 def _source_member(names: List[str]):
@@ -118,7 +121,10 @@ def read_page_plan(zf: zipfile.ZipFile) -> PagePlan:
         count = source_page_count(zf.read(source_member), source_kind)
         pages = [PageRef(None, None, i) for i in range(count)]
 
-    return PagePlan(pages, source_member, source_kind)
+    orientation = content.get("orientation") if source_member is None else None
+    if not isinstance(orientation, str):
+        orientation = None
+    return PagePlan(pages, source_member, source_kind, orientation)
 
 
 def page_content_hashes(zf: zipfile.ZipFile, plan: PagePlan) -> List[Optional[str]]:

@@ -5,7 +5,8 @@ rendering needs no system libraries on any platform.
 
 Coordinates. A v6 page stores ink in device pixels (226 dpi) with x = 0 at the
 horizontal centre of the page and y = 0 at its top. A notebook page is the
-device frame, 1404 x 1872 (or the scene's ``paper_size``). A page over a PDF
+device frame, 1404 x 1872 (or the scene's ``paper_size``), grown to hold all
+the ink (see ``notebook_box``). A page over a PDF
 or EPUB is the source page at its physical size in the same units (one PDF
 point is 226/72 units), centred on x = 0, so the ink lands on the document
 where it was written. Every page is drawn on a pymupdf page measured in those
@@ -143,14 +144,69 @@ def _visible_items(group) -> Iterator:
             yield child
 
 
-def _ink_bottom(tree) -> float:
+# Tablet units of margin beside ink past a side edge, and how far ink may pass a
+# side edge of a portrait page before the page counts as landscape.
+_SIDE_MARGIN = 25
+
+
+def _ink_bounds(tree) -> Optional[Tuple[float, float, float, float]]:
+    """(min x, min y, max x, max y) of all visible ink in scene units; None without ink."""
     from rmscene import scene_items as si
 
-    bottom = 0.0
+    xs: List[float] = []
+    ys: List[float] = []
     for item in _visible_items(tree.root):
         if isinstance(item, si.Line) and item.points:
-            bottom = max(bottom, max(p.y for p in item.points))
-    return bottom
+            xs.extend(p.x for p in item.points)
+            ys.extend(p.y for p in item.points)
+    if not xs:
+        return None
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def notebook_box(tree, orientation: Optional[str] = None) -> Tuple[float, float, float, float]:
+    """(left, top, width, height) of a notebook page in scene units (x = 0 at the centre).
+
+    The device frame is the scene's ``paper_size`` (else 1404 x 1872). The
+    tablet stores that size in portrait even for a landscape notebook, whose
+    page is the same frame turned on its side: as wide as the portrait page is
+    tall, centred on the same x = 0.
+
+    ``.content`` does not always say a page is landscape: a Paper Pro Move can
+    write ``"orientation": "portrait"`` for a notebook written in landscape.
+    So, as a heuristic, a page whose ink reaches more than ``_SIDE_MARGIN``
+    past a side edge of the portrait page is turned on its side too. A
+    portrait page panned well past a side edge is turned as well; it keeps
+    all its ink.
+
+    The frame then grows to hold all the ink, in every direction: the tablet
+    lets you scroll and zoom a notebook page past its frame, also above the top
+    edge (negative y) and off to one side, so the page is the union of the
+    device frame and the ink's bounding box plus a margin. ``left`` and ``top``
+    are the scene coordinates of the page's top-left corner: 0 for top unless
+    ink lies above the frame, -width/2 for left unless ink lies left of it.
+    """
+    width, height = float(REMARKABLE_WIDTH), float(REMARKABLE_HEIGHT)
+    info = getattr(tree, "scene_info", None) if tree is not None else None
+    if info is not None and info.paper_size and all(info.paper_size):
+        width, height = map(float, info.paper_size)
+    bounds = _ink_bounds(tree) if tree is not None else None
+    reach = max(abs(bounds[0]), abs(bounds[2])) if bounds is not None else 0.0
+    landscape = orientation == "landscape" or reach > width / 2 + _SIDE_MARGIN
+    if landscape and width < height:
+        width, height = height, width
+    left, top, right, bottom = -width / 2, 0.0, width / 2, height
+    if bounds is not None:
+        x0, y0, x1, y1 = bounds
+        # A margin is added only on a side where ink goes past the frame.
+        if x0 < left:
+            left = math.floor(x0 - _SIDE_MARGIN)
+        if x1 > right:
+            right = math.ceil(x1 + _SIDE_MARGIN)
+        if y0 < top:
+            top = math.floor(y0 - 50)
+        bottom = max(bottom, math.ceil(y1 + 50))
+    return float(left), float(top), float(right - left), float(bottom - top)
 
 
 def _draw_line(shape, line, ox: float, oy: float) -> None:
@@ -307,7 +363,11 @@ def _paint_background(page, background_color: Optional[str]) -> None:
 
 
 def _compose_page(
-    tree, source=None, source_page: Optional[int] = None, background_color: Optional[str] = None
+    tree,
+    source=None,
+    source_page: Optional[int] = None,
+    background_color: Optional[str] = None,
+    orientation: Optional[str] = None,
 ):
     """Build a one-page pymupdf document holding the page; return (doc, zoom)."""
     import fitz
@@ -317,21 +377,17 @@ def _compose_page(
         rect = source[source_page].rect
         width, height = rect.width * UNITS_PER_POINT, rect.height * UNITS_PER_POINT
         zoom = min(REMARKABLE_WIDTH / width, REMARKABLE_HEIGHT / height)
+        origin = (width / 2, 0.0)
     else:
-        width, height = REMARKABLE_WIDTH, REMARKABLE_HEIGHT
-        info = getattr(tree, "scene_info", None) if tree is not None else None
-        if info is not None and info.paper_size and all(info.paper_size):
-            width, height = map(float, info.paper_size)
-        if tree is not None:
-            # A notebook page grows downward when ink goes past the frame.
-            height = max(height, math.ceil(_ink_bottom(tree) + 50))
+        left, top, width, height = notebook_box(tree, orientation)
         zoom = 1.0
+        origin = (-left, -top)
     page = doc.new_page(width=width, height=height)
     _paint_background(page, background_color)
     if source is not None:
         page.show_pdf_page(page.rect, source, source_page)
     if tree is not None:
-        draw_scene(page, tree, (width / 2, 0.0))
+        draw_scene(page, tree, origin)
     return doc, zoom
 
 
@@ -349,8 +405,16 @@ def _to_svg(doc, zoom: float) -> str:
     return doc[0].get_svg_image(matrix=fitz.Matrix(zoom, zoom), text_as_path=True)
 
 
-def _render(tree, source, source_page, background_color, fmt: str, scale: float = 1.0):
-    doc, zoom = _compose_page(tree, source, source_page, background_color)
+def _render(
+    tree,
+    source,
+    source_page,
+    background_color,
+    fmt: str,
+    scale: float = 1.0,
+    orientation: Optional[str] = None,
+):
+    doc, zoom = _compose_page(tree, source, source_page, background_color, orientation)
     try:
         if fmt == "png":
             return _to_png(doc, zoom, background_color, scale)
@@ -411,7 +475,9 @@ def _render_document_page(
                 )
                 source.close()
                 source, source_page = None, None
-            return _render(tree, source, source_page, background_color, fmt, scale)
+            return _render(
+                tree, source, source_page, background_color, fmt, scale, plan.orientation
+            )
         finally:
             if source is not None:
                 source.close()
