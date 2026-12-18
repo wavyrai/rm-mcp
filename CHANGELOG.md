@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Notebook ink is no longer cut off: a notebook page is now the union of the device frame and the ink's bounding box, so ink above the page, off one side or on a landscape page shows in `remarkable_view`, the page resources and `remarkable_strokes`. A page renders in the landscape frame when `.content` says `"orientation": "landscape"` or, as a heuristic, when its ink reaches past a side edge of the portrait page (a Paper Pro Move can write `"portrait"` for landscape notebooks).
+
 ## 2.1.2
 
 - The panels keep their own theme in Claude Desktop. Desktop sends its own colours and fonts, and the bridge applied them over the theme, so every panel came out in Desktop's beige. Now only light and dark mode follow the host.

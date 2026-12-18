@@ -11,7 +11,8 @@ Coordinates follow the renderer's page model:
 
 - a notebook page (or a page inserted into a PDF) is in tablet units (226 dpi)
   with the origin at the page's top-left corner, the frame 1404 x 1872 (or the
-  scene's paper size, grown downward when ink goes past it);
+  scene's paper size; turned on its side for a landscape notebook; grown
+  in any direction when ink goes past it, see ``render.notebook_box``);
 - a page over a PDF/EPUB is in the source page's PDF points, origin top-left:
   scene x = 0 is the source page's horizontal centre and one point is 226/72
   units, exactly as ``render._compose_page`` places the source page.
@@ -35,13 +36,11 @@ from rm_mcp.extract.render import (
     _ERASERS,
     _HIGHLIGHT_OPACITY,
     _PENS,
-    REMARKABLE_HEIGHT,
-    REMARKABLE_WIDTH,
     UNITS_PER_POINT,
-    _ink_bottom,
     _line_color,
     _PenStyle,
     _visible_items,
+    notebook_box,
     open_source_document,
     read_scene,
 )
@@ -89,24 +88,28 @@ class PageInk:
     source_size: Optional[Tuple[float, float]]  # PDF points, when over a source page
     source_page: Optional[int]  # 0-based source page, when over one
     source_sha256: Optional[str] = None  # of the PDF/EPUB under the page
+    # Scene coordinates of the notebook page's top-left corner (None over a source page).
+    corner: Optional[Tuple[float, float]] = None
 
 
 @dataclass(frozen=True)
 class Mapping:
-    """Scene coordinates to output coordinates: (x * scale + dx, y * scale)."""
+    """Scene coordinates to output coordinates: (x * scale + dx, y * scale + dy)."""
 
     scale: float
     dx: float
+    dy: float = 0.0
 
     def point(self, p: Point) -> Point:
-        return (p[0] * self.scale + self.dx, p[1] * self.scale)
+        return (p[0] * self.scale + self.dx, p[1] * self.scale + self.dy)
 
     def then(self, factor: float) -> "Mapping":
-        return Mapping(self.scale * factor, self.dx * factor)
+        return Mapping(self.scale * factor, self.dx * factor, self.dy * factor)
 
 
 def notebook_mapping(ink: PageInk) -> Mapping:
-    return Mapping(1.0, ink.frame[0] / 2)
+    left, top = ink.corner
+    return Mapping(1.0, -left, -top)
 
 
 def pdf_mapping(ink: PageInk) -> Mapping:
@@ -195,19 +198,16 @@ def read_page_ink(zip_file, page: int) -> PageInk:
                 if stroke is not None:
                     strokes.append(stroke)
 
+    corner = None
     if source_size is not None:
         frame = (source_size[0] * UNITS_PER_POINT, source_size[1] * UNITS_PER_POINT)
     else:
-        width, height = float(REMARKABLE_WIDTH), float(REMARKABLE_HEIGHT)
-        info = getattr(tree, "scene_info", None) if tree is not None else None
-        if info is not None and info.paper_size and all(info.paper_size):
-            width, height = map(float, info.paper_size)
-        if tree is not None:
-            height = max(height, math.ceil(_ink_bottom(tree) + 50))
-        frame = (width, height)
+        left, top, width, height = notebook_box(tree, plan.orientation)
+        frame, corner = (width, height), (left, top)
     return PageInk(
         strokes=strokes,
         frame=frame,
+        corner=corner,
         source_size=source_size,
         source_page=ref.source_page if source_size is not None else None,
         source_sha256=hashlib.sha256(source_bytes).hexdigest() if source_size else None,
